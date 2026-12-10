@@ -20,10 +20,11 @@ AOxygenPickup::AOxygenPickup()
 
 	SetRootComponent(CreateDefaultSubobject<USceneComponent>(TEXT("Root")));
 
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> Tank(TEXT("/Game/Fab/Oxygen_Tank/oxygen_tank/StaticMeshes/oxygen_tank.oxygen_tank"));
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> Tank(TEXT("/Game/Props/Blender/SM_O2_Bottle.SM_O2_Bottle"));
 	Bottle = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Bottle"));
 	Bottle->SetupAttachment(GetRootComponent());
 	Bottle->SetStaticMesh(Tank.Object);
+	Bottle->SetRelativeScale3D(FVector(1.35f));
 	Bottle->SetCollisionProfileName(TEXT("BlockAll"));
 
 	// The imported bottle sits about a metre from its pivot, so centre the trigger on the bottle itself.

@@ -1923,7 +1923,11 @@ void UYggViewRigComponent::ComposeEye(float Dt)
 		{
 			LeanWant = FMath::Max(OwnerLeanMaxDeg, 0.f) * FMath::SmoothStep(OwnerLeanFromDeg, FMath::Max(OwnerLeanFullDeg, OwnerLeanFromDeg + 1.f), Down);
 			const float W = FMath::SmoothStep(EyeClearFromDeg, FMath::Max(EyeClearFullDeg, EyeClearFromDeg + 1.f), Down);
-			if (W > 0.f)
+			const float BodyYawNow = GetOwner() ? float(GetOwner()->GetActorRotation().Yaw) : Yaw;
+			const float HeadTurnDeg = FMath::Abs(Norm(Yaw - BodyYawNow));
+			// Always check shoulder/arm proximity when looking sideways or slightly down so puffy down-jacket shoulders never clip the FP view.
+			const bool bCheckArms = DepthTarget >= 0.999f && (HeadTurnDeg > 8.f || Down > -10.f);
+			if (W > 0.f || bCheckArms)
 			{
 				const FVector Rel = E - BobMove - CapLoc;
 				const float EyeX = float(FVector::DotProduct(Rel, Fwd));
@@ -1942,41 +1946,51 @@ void UYggViewRigComponent::ComposeEye(float Dt)
 					const float D = FMath::Max3(0.f, float(Box.Min.Y) - EyeY, EyeY - float(Box.Max.Y));
 					return 1.f - Over(L, D);
 				};
-				// 1. forward: in front of every torso body whose top reaches within Cz under the eye (soft), capped
-				float NeedX = 0.f;
-				for (const FOwnBodyBox& Ob : Boxes)
+				float PushX = 0.f, LiftZ = 0.f;
+				if (W > 0.f)
 				{
-					if (Ob.bArm) { continue; }
-					const float Need = Side(Ob.Box) * Over(EyeZ - Cz, float(Ob.Box.Max.Z)) * FMath::Max(0.f, float(Ob.Box.Max.X) + Cx - EyeX);
-					if (Need > NeedX) { NeedX = Need; ClearBone = Ob.Bone; }
+					// 1. forward: in front of every torso body whose top reaches within Cz under the eye (soft), capped
+					float NeedX = 0.f;
+					for (const FOwnBodyBox& Ob : Boxes)
+					{
+						if (Ob.bArm) { continue; }
+						const float Need = Side(Ob.Box) * Over(EyeZ - Cz, float(Ob.Box.Max.Z)) * FMath::Max(0.f, float(Ob.Box.Max.X) + Cx - EyeX);
+						if (Need > NeedX) { NeedX = Need; ClearBone = Ob.Bone; }
+					}
+					const float LimitX = FMath::Sqrt(FMath::Max(FMath::Square(MaxH) - FMath::Square(EyeY), 0.f));
+					PushX = FMath::Clamp(FMath::Min(NeedX, LimitX - EyeX), 0.f, FMath::Max(EyeClearPushMaxCm, 0.f));
+					const float NewX = EyeX + PushX;
+					// 2. up: above every torso body the eye is still inside (in X) after that push (soft)
+					float NeedZ = 0.f;
+					for (const FOwnBodyBox& Ob : Boxes)
+					{
+						if (Ob.bArm) { continue; }
+						const float Inside = Over(NewX, float(Ob.Box.Max.X) + Cx) * (1.f - Over(NewX, float(Ob.Box.Min.X) - Cx));
+						const float Need = Side(Ob.Box) * Inside * FMath::Max(0.f, float(Ob.Box.Max.Z) + Cz - EyeZ);
+						if (Need > NeedZ) { NeedZ = Need; ClearBone = Ob.Bone; }
+					}
+					const float LiftMax = FMath::Max(EyeClearLiftMaxCm, 0.f);
+					LiftZ = FMath::Min(NeedZ, LiftMax);
+					Short = FMath::Max(0.f, NeedZ - LiftMax);
+					PushWant = PushX * W;
+					LiftWant = LiftZ * W;
 				}
-				const float LimitX = FMath::Sqrt(FMath::Max(FMath::Square(MaxH) - FMath::Square(EyeY), 0.f));
-				const float PushX = FMath::Clamp(FMath::Min(NeedX, LimitX - EyeX), 0.f, FMath::Max(EyeClearPushMaxCm, 0.f));
 				const float NewX = EyeX + PushX;
-				// 2. up: above every torso body the eye is still inside (in X) after that push (soft)
-				float NeedZ = 0.f;
-				for (const FOwnBodyBox& Ob : Boxes)
-				{
-					if (Ob.bArm) { continue; }
-					const float Inside = Over(NewX, float(Ob.Box.Max.X) + Cx) * (1.f - Over(NewX, float(Ob.Box.Min.X) - Cx));
-					const float Need = Side(Ob.Box) * Inside * FMath::Max(0.f, float(Ob.Box.Max.Z) + Cz - EyeZ);
-					if (Need > NeedZ) { NeedZ = Need; ClearBone = Ob.Bone; }
-				}
-				const float LiftMax = FMath::Max(EyeClearLiftMaxCm, 0.f);
-				const float LiftZ = FMath::Min(NeedZ, LiftMax);
-				Short = FMath::Max(0.f, NeedZ - LiftMax);
-				PushWant = PushX * W;
-				LiftWant = LiftZ * W;
 				ClearFront = Front;
 				ClearEyeX = EyeX;
 				// 3. what the eye still reaches (within EyeClipReachCm of it, at the spot it is heading for): shrunk for the
-				// owner, held EyeClipHoldSec so a swinging arm doesn't flicker
+				// owner, held EyeClipHoldSec so a swinging arm doesn't flicker. Shoulders/arms use a wider margin (+10 cm for
+				// the puffy jacket) and apply at all head-turn/look angles so turning the head never shows a clipping shoulder.
 				const FVector EyeAt(NewX, EyeY, EyeZ + LiftZ);
 				const float Reach = FMath::Max(EyeClipReachCm, 0.f) / DepthScale;
+				const float ArmReach = (FMath::Max(EyeClipReachCm, 0.f) + 10.f) / DepthScale;
 				for (const FOwnBodyBox& Ob : Boxes)
 				{
 					// FeetBody's own torso only: the first-person torso's arms are posed in front of the camera on purpose
-					if (W >= 0.5f && DepthTarget >= 0.999f && Ob.Box.ExpandBy(Reach).IsInside(EyeAt))
+					const bool bClip = Ob.bArm
+						? (DepthTarget >= 0.999f && (Ob.Box.ExpandBy(ArmReach).IsInside(EyeAt) || HeadTurnDeg > 20.f))
+						: (W >= 0.5f && DepthTarget >= 0.999f && Ob.Box.ExpandBy(Reach).IsInside(EyeAt));
+					if (bClip)
 					{
 						bool bFound = false;
 						for (TPair<FName, float>& Hold : ClipHold)

@@ -103,25 +103,6 @@ if (trD > 0.001)
   float lum = dot(l3, hb3);
   d += (lum - 0.45) * TileRubbleCm * trD;
 }
-// wind ripples stand up too (2026-11-14): same cells and height as the colour node, read at mip 3 (1.2 cm), within
-// ~35 m of the player only (Area = the trail map around the player); further out they are below a pixel. Height is
-// not scaled with the cell size: the colour node's slopes grow with it instead, so the two match.
-if (Area.w > 0.5)
-{
-  float rpE=6326.3+(WP.z-129770.0)/100.0;
-  float rpHard=saturate(smoothstep(6600.0,7600.0,rpE+(hx.Fbm(WP.xy/9000.0+3.3)-0.5)*600.0)*0.9+(1.0-smoothstep(0.72,0.92,n.z))*0.55);
-  float ripK=smoothstep(0.80,0.93,n.z)*w.z*smoothstep(0.40,0.66,hx.Fbm(WP.xy/1600.0+61.3))*lerp(0.75,1.0,rpHard)
-            *(1.0-smoothstep(2500.0,4000.0,length(WP.xy-Area.xy)))*(1.0-rm)*(1.0-saturate(TileRock));
-  if (ripK>0.003)
-  {
-    float rpt=1.0/RipTile; const float A0=-1.2208;
-    float2 rpU=wr.R(WP.xy*rpt,A0); float3 rpW,rpA,rpK3; float2 rpO1,rpO2,rpO3; wr.Cells(rpU,rpW,rpO1,rpO2,rpO3,rpA,rpK3);
-    float3 rpH3=float3(RipH.SampleLevel(RipHSampler,wr.R(rpU,rpA.x)*rpK3.x+rpO1,3).r,
-                       RipH.SampleLevel(RipHSampler,wr.R(rpU,rpA.y)*rpK3.y+rpO2,3).r,
-                       RipH.SampleLevel(RipHSampler,wr.R(rpU,rpA.z)*rpK3.z+rpO3,3).r);
-    float3 rpB=wr.Bl(rpW,rpH3); float rpV=rsqrt(max(dot(rpB,rpB),0.2));
-    float ripH=saturate(0.5+(dot(rpH3,rpB)-0.5)*rpV);
-    d+=(ripH-0.5)*3.0*1.25*ripK; // map 0..1 = -1.5..+1.5 cm; x1.25 as the shading
-  }
-}
+// Wind ripples are shaded in the pixel normal (M_EverestDetailTile_Custom0) without Nanite vertex displacement:
+// 1.5-2 cm high-frequency snow vertex displacement produced raking-sun VSM comb-tooth shadow stripes (Issue #1).
 return saturate(0.5+d/400.0);

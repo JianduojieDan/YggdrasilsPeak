@@ -36,13 +36,14 @@ mel.connect_material_property(r, "", unreal.MaterialProperty.MP_ROUGHNESS)
 mel.connect_material_property(rgb, "", unreal.MaterialProperty.MP_SUBSURFACE_COLOR)
 # WPO: tied at the cord, the rest streams and ripples with the live wind (MPC_Wind WindDir: xy direction, z strength)
 w = mel.create_material_expression(m, unreal.MaterialExpressionCustom, -500, 300)
-w.set_editor_property("code", """float s = saturate(Wind.z);
+w.set_editor_property("code", """float s = clamp(Wind.z, 0.38, 1.0);
 float v = UV.y;
-float t = T * lerp(2.2, 13.0, s) + P.x * 0.013 + P.y * 0.017;
-float wave = sin(UV.x * 7.0 - t + v * 4.0) + 0.5 * sin(UV.x * 17.0 - t * 1.7 + v * 7.0);
-float gust = 0.6 + 0.4 * sin(T * 0.7 + P.x * 0.002);
-float3 dir = float3(Wind.xy, 0.0);
-return (dir * lerp(1.0, 26.0, s * s) * gust + N * wave * lerp(0.9, 7.0, s)) * v * (0.35 + 0.65 * v);""")
+float t = T * lerp(8.5, 24.0, s) + P.x * 0.023 + P.y * 0.019;
+float wave = sin(UV.x * 8.0 - t + v * 5.0) + 0.65 * sin(UV.x * 19.0 - t * 1.85 + v * 8.0) + 0.30 * sin(UV.y * 12.0 - t * 2.4);
+float gust = 0.70 + 0.55 * sin(T * 1.45 + P.x * 0.004) * cos(T * 0.67 + P.y * 0.003);
+float2 wd = length(Wind.xy) > 0.05 ? normalize(Wind.xy) : float2(0.85, 0.52);
+float3 dir = float3(wd, 0.12 * sin(t * 0.8));
+return (dir * lerp(7.0, 36.0, s) * gust + N * wave * lerp(3.8, 13.0, s)) * v * (0.45 + 0.55 * v);""")
 w.set_editor_property("output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT3)
 ins = []
 for n in ["UV", "T", "P", "N", "Wind"]:
