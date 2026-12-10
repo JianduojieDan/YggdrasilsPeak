@@ -9,7 +9,7 @@ world = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_editor_wor
 PEAK = (1239630.0, 1413610.0, 381988.0)
 CAMP = (1236165.0, 1417075.0)
 for a in ea.get_all_level_actors():
-    if a.get_actor_label().startswith("WorldTree_Root"):
+    if a.get_actor_label() == "WorldTree_Roots":
         ea.destroy_actor(a)
 acts = ea.get_all_level_actors()
 skip = [a for a in acts if a.get_actor_label().startswith(("Rocks_", "Icefall_", "Glacier_", "Summit", "Landmark_", "WorldTree", "Forest"))]

@@ -151,11 +151,7 @@ void ARouteLandmark::OnConstruction(const FTransform& Transform)
 		}
 	}
 
-	if (Kind == ERouteLandmarkKind::Summit)
-	{
-		// Snow cairn under the flags.
-		AddPiece(SphereMesh, White, FVector::ZeroVector, 20.f, FRotator::ZeroRotator, FVector(2.2f, 2.2f, 1.2f), true);
-	}
+	// Summit camp already rings the pole with photogrammetry stones; omit the smooth white Sphere dome (B7 S4).
 
 	if (Kind == ERouteLandmarkKind::Icefall)
 	{

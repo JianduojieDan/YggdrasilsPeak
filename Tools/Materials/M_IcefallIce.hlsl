@@ -24,34 +24,40 @@ float3 n = normalize(VN);
 float3 w = f.W(n);
 float3 pIce = WP / 650.0;           // Ice004 every ~6.5 m: broad milky / clear variation, not a cell pattern
 float3 pSnow = WP / 180.0;
-// snow on upward faces, its edge broken up a little in world space (never a clean line)
-float edge = f.VN3(WP / 90.0) * 0.6 + f.VN3(WP / 23.0) * 0.4;
-float snow = smoothstep(0.3, 0.52, n.z + (edge - 0.5) * 0.25);
-// wind-plastered snow on the sides (the reference blocks are white almost all over; blue shows only on fresh breaks)
-float plaster = smoothstep(0.55, 0.8, f.VN3(WP / 140.0) * 0.65 + f.VN3(WP / 37.0) * 0.35) * smoothstep(-0.35, 0.2, n.z);
-snow = max(snow, plaster * 0.6);
-// --- ice
+// snow only on upward faces flatter than ~35 deg (cos 35 = 0.82), edge broken organically in world space
+float edge = f.VN3(WP / 85.0) * 0.6 + f.VN3(WP / 21.0) * 0.4;
+float snow = smoothstep(0.75, 0.89, n.z + (edge - 0.5) * 0.14);
+// subtle wind-crusted snow only on upper sloping shoulders, leaving steep fracture walls crisp blue ice
+float plaster = smoothstep(0.62, 0.86, f.VN3(WP / 130.0) * 0.65 + f.VN3(WP / 35.0) * 0.35) * smoothstep(0.32, 0.72, n.z);
+snow = max(snow, plaster * 0.22);
+// --- fractured glacier blue ice
 float3 crack = f.TriC(IceC, IceCSampler, pIce, w);
 float l = dot(crack, float3(0.3, 0.59, 0.11));
-float milky = smoothstep(0.0, 0.3, l) * 0.75 + 0.25;              // mostly weathered white skin; clear ice only in soft patches
-float3 clearIce = float3(0.66, 0.84, 0.90);                       // pale blue-green, as in the reference's fresh breaks
-float3 whiteIce = float3(0.88, 0.92, 0.95);
-float3 ice = lerp(clearIce, whiteIce, milky);
-// fresh breaks: steep faces show more clear blue-green ice, the way the reference's broken faces do
-float steep = 1.0 - smoothstep(0.15, 0.6, abs(n.z));
-ice = lerp(ice, float3(0.58, 0.80, 0.88), steep * smoothstep(0.35, 0.75, f.VN3(WP / 300.0)) * 0.55);
-float h = saturate((WP.z - Obj.z) / 900.0);                       // low on the block: older, denser, bluer
-ice = lerp(ice, float3(0.45, 0.66, 0.80), (1.0 - smoothstep(0.0, 0.35, h)) * 0.3 * (1.0 - milky));
-float s = frac(sin(dot(Obj.xy, float2(0.0129898, 0.078233))) * 43758.5453);   // neighbours differ a little
-ice *= lerp(0.95, 1.03, s);
-// --- snow (the ground's own ClumpSnow, slightly brighter on the pillows)
-float3 snowC = f.TriC(SnowC, SnowCSampler, pSnow, w) * float3(1.02, 1.03, 1.05);
-snowC = lerp(float3(0.9, 0.92, 0.95), snowC, 0.6);
-// --- normals
-float3 nIce = f.TriN(IceN, IceNSampler, pIce, n, w, 0.3);
-float3 nSnow = f.TriN(SnowN, SnowNSampler, pSnow, n, w, 0.35);
+float vein = f.VN3(WP / 55.0) * 0.55 + f.VN3(WP / 16.0) * 0.45;
+float milky = saturate(smoothstep(0.08, 0.52, l) * 0.58 + smoothstep(0.55, 0.85, vein) * 0.24);
+float3 deepBlue = float3(0.11, 0.38, 0.62);                       // compressed deep glacial blue
+float3 clearIce = float3(0.28, 0.62, 0.80);                       // clear cyan-blue fracture wall
+float3 frostIce = float3(0.76, 0.88, 0.94);                       // weathered white-blue fracture skin
+float3 ice = lerp(clearIce, frostIce, milky);
+// steep fracture faces expose deeper translucent blue ice with internal banding
+float steep = 1.0 - smoothstep(0.12, 0.68, abs(n.z));
+float patch = smoothstep(0.28, 0.72, f.VN3(WP / 260.0));
+ice = lerp(ice, deepBlue, steep * (0.42 + 0.36 * patch) * (1.0 - milky * 0.45));
+// dense old glacier ice & subtle moraine dust strata low on the block
+float h = saturate((WP.z - Obj.z) / 850.0);
+ice = lerp(ice, float3(0.08, 0.28, 0.48), (1.0 - smoothstep(0.0, 0.42, h)) * 0.45);
+float strata = smoothstep(0.68, 0.88, f.VN3(float3(WP.xy / 320.0, WP.z / 28.0))) * (1.0 - smoothstep(0.0, 0.28, h));
+ice = lerp(ice, float3(0.34, 0.38, 0.42), strata * 0.22);
+float s = frac(sin(dot(Obj.xy, float2(0.0129898, 0.078233))) * 43758.5453);   // neighbours differ slightly
+ice *= lerp(0.92, 1.05, s);
+// --- snow (matches ground ClumpSnow)
+float3 snowC = f.TriC(SnowC, SnowCSampler, pSnow, w) * float3(0.96, 0.99, 1.03);
+snowC = lerp(float3(0.86, 0.90, 0.94), snowC, 0.65);
+// --- crisp fracture normals & glassy specular vs matte snow
+float3 nIce = f.TriN(IceN, IceNSampler, pIce, n, w, 0.72);
+float3 nSnow = f.TriN(SnowN, SnowNSampler, pSnow, n, w, 0.40);
 Nrm = normalize(lerp(nIce, nSnow, snow));
-Rough = lerp(lerp(0.28, 0.5, milky), 0.82, snow);
-// light scattering through the ice: the shaded side glows faintly blue, so it reads as ice, not stone
-Glow = float3(0.006, 0.016, 0.026) * (1.0 - milky * 0.6) * (1.0 - snow);
+Rough = lerp(lerp(0.12, 0.34, milky), 0.84, snow);
+// internal blue scatter in shade so shadowed ice cliffs read as translucent glacier ice, never grey rock
+Glow = float3(0.010, 0.042, 0.082) * (1.0 - milky * 0.55) * (1.0 - snow) * (0.45 + 0.55 * steep);
 return lerp(ice, snowC, snow);

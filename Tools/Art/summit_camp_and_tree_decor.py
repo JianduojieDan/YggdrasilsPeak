@@ -96,29 +96,38 @@ def ism(mesh, mat):
     c.set_collision_enabled(unreal.CollisionEnabled.NO_COLLISION); c.set_editor_property("visible_in_ray_tracing", False)
     return c
 flag_x = [[] for _ in cols]; cord_x = []
-STRINGS = 20
+# Natural Himalayan prayer-flag lines tied low to the tree roots down to the summit snow (no giant wires cutting the sky)
+STRINGS = 12
 for s in range(STRINGS):
-    a = s / STRINGS * 2 * math.pi + rng.uniform(-0.12, 0.12)
-    r0, r1 = rng.uniform(1800, 2600), rng.uniform(9000, 15000)
+    a = s / STRINGS * 2 * math.pi + rng.uniform(-0.14, 0.14)
+    r0, r1 = rng.uniform(2200, 3100), rng.uniform(4400, 6600)
     x0, y0 = PEAK[0] + math.cos(a) * r0, PEAK[1] + math.sin(a) * r0
-    z0 = PEAK[2] + rng.uniform(3500, 7000)                       # tied high in the trunk and lower branches
+    g0 = hit(x0, y0, False)
+    if not g0: continue
+    z0 = g0[0] + rng.uniform(380, 620)
     x1, y1 = PEAK[0] + math.cos(a) * r1, PEAK[1] + math.sin(a) * r1
     g1 = hit(x1, y1, False)
     if not g1: continue
-    z1 = g1[0] + 150
+    z1 = g1[0] + 60
     length = math.dist((x0, y0, z0), (x1, y1, z1))
-    n = int(length / 560)   # big flags for a giant tree: 4 x 5.5 m, every 5.6 m
+    n = max(4, int(length / 95))
     pts = []
     for i in range(n + 1):
         t = i / n
-        pts.append(unreal.Vector(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, z0 + (z1 - z0) * t - math.sin(t * math.pi) * length * 0.06))
+        # sag gracefully toward the snow so cords hug the mountain
+        gx = x0 + (x1 - x0) * t; gy = y0 + (y1 - y0) * t
+        gz = z0 + (z1 - z0) * t - math.sin(t * math.pi) * length * 0.10
+        g_mid = hit(gx, gy, False)
+        if g_mid:
+            gz = max(gz, g_mid[0] + 45)
+        pts.append(unreal.Vector(gx, gy, gz))
     yaw = math.degrees(a) + 90.0
     for i in range(n):
         p0, p1 = pts[i], pts[i + 1]
         d = p1 - p0
-        cord_x.append(unreal.Transform((p0 + p1) * 0.5, unreal.MathLibrary.make_rot_from_z(d), unreal.Vector(0.08, 0.08, d.length() / 100.0)))
+        cord_x.append(unreal.Transform((p0 + p1) * 0.5, unreal.MathLibrary.make_rot_from_z(d), unreal.Vector(0.014, 0.014, d.length() / 100.0)))
         if i > 0:
-            flag_x[i % len(cols)].append(unreal.Transform(p0 - unreal.Vector(0, 0, 280), unreal.Rotator(roll=90, pitch=0, yaw=yaw), unreal.Vector(4.0, 5.5, 1.0)))
+            flag_x[i % len(cols)].append(unreal.Transform(p0 - unreal.Vector(0, 0, 32), unreal.Rotator(roll=90, pitch=0, yaw=yaw), unreal.Vector(0.42, 0.55, 1.0)))
 for c, xs in zip(cols, flag_x):
     ism(FLAG, c).add_instances(xs, False, True)
 ism(CORD, white).add_instances(cord_x, False, True)

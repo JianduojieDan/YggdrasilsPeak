@@ -610,7 +610,7 @@ namespace
 	const FLinearColor Coral = FLinearColor::FromSRGBColor(FColor(224, 122, 102));     // Ember
 	const FLinearColor Champagne = FLinearColor::FromSRGBColor(FColor(244, 184, 132)); // Sun
 	const FLinearColor Amber = FLinearColor::FromSRGBColor(FColor(240, 170, 104));     // a warmer Sun: caution
-	const FLinearColor ShadowCol(0.0f, 0.005f, 0.02f, 0.45f);
+	const FLinearColor ShadowCol(0.0f, 0.008f, 0.028f, 0.62f);
 
 	struct FPen
 	{
@@ -641,9 +641,11 @@ namespace
 		// v5: text with a soft shadow a pixel or two under it (no outline, no panel) - reads on bright snow and on a bright storm sky
 		void TextS(const FString& T, FVector2f Pos, const FSlateFontInfo& F, const FLinearColor& C, float Shadow = 0.5f) const
 		{
-			const FLinearColor Ink(0.f, 0.02f, 0.06f, 1.f);
-			FSlateDrawElement::MakeText(Out, Layer, G.ToPaintGeometry(FVector2f(1.f, 1.f), FSlateLayoutTransform(Pos + FVector2f(1.f, 2.f))), T, F, ESlateDrawEffect::None, A(FLinearColor(Ink.R, Ink.G, Ink.B, C.A * Shadow * 0.32f)));
-			FSlateDrawElement::MakeText(Out, Layer, G.ToPaintGeometry(FVector2f(1.f, 1.f), FSlateLayoutTransform(Pos + FVector2f(0.6f, 1.f))), T, F, ESlateDrawEffect::None, A(FLinearColor(Ink.R, Ink.G, Ink.B, C.A * Shadow * 0.55f)));
+			const FLinearColor Ink(0.f, 0.015f, 0.05f, 1.f);
+			const float S = FMath::Min(1.f, Shadow * 1.25f);
+			FSlateDrawElement::MakeText(Out, Layer, G.ToPaintGeometry(FVector2f(1.f, 1.f), FSlateLayoutTransform(Pos + FVector2f(1.2f, 2.2f))), T, F, ESlateDrawEffect::None, A(FLinearColor(Ink.R, Ink.G, Ink.B, C.A * S * 0.40f)));
+			FSlateDrawElement::MakeText(Out, Layer, G.ToPaintGeometry(FVector2f(1.f, 1.f), FSlateLayoutTransform(Pos + FVector2f(-0.6f, 0.8f))), T, F, ESlateDrawEffect::None, A(FLinearColor(Ink.R, Ink.G, Ink.B, C.A * S * 0.34f)));
+			FSlateDrawElement::MakeText(Out, Layer, G.ToPaintGeometry(FVector2f(1.f, 1.f), FSlateLayoutTransform(Pos + FVector2f(0.6f, 1.1f))), T, F, ESlateDrawEffect::None, A(FLinearColor(Ink.R, Ink.G, Ink.B, C.A * S * 0.72f)));
 			FSlateDrawElement::MakeText(Out, Layer + 1, G.ToPaintGeometry(FVector2f(1.f, 1.f), FSlateLayoutTransform(Pos)), T, F, ESlateDrawEffect::None, A(C));
 		}
 		void TextSOnBase(const FString& T, float X, float BaseY, const FSlateFontInfo& F, const FLinearColor& C, float Shadow = 0.5f) const { TextS(T, FVector2f(X, BaseY - Base(F)), F, C, Shadow); }
@@ -905,7 +907,7 @@ int32 USurvivalHUDWidget::NativePaint(const FPaintArgs& Args, const FGeometry& G
 	const float Wa = Paint.WatchShown;
 	const FLinearColor White = FLinearColor::FromSRGBColor(FColor(244, 246, 248));
 	const FLinearColor Red = FLinearColor::FromSRGBColor(FColor(238, 70, 58));
-	constexpr float Soft = 0.72f;                                           // the second voice: units, hints, what is not yet climbed
+	constexpr float Soft = 0.85f;                                           // the second voice: units, hints, what is not yet climbed
 	// Slate sizes are points: px * 0.75; LetterSpacing in thousandths of an em
 	const auto Roboto = [S](const TCHAR* Face, float Px, int32 Track = 0)
 	{
@@ -917,7 +919,7 @@ int32 USurvivalHUDWidget::NativePaint(const FPaintArgs& Args, const FGeometry& G
 	{
 		if (const FSlateBrush* B = Hud6Brush(Name))
 		{
-			FSlateDrawElement::MakeBox(Out, Pn.Layer, G.ToPaintGeometry(FVector2f(H, H), FSlateLayoutTransform(TopLeft + FVector2f(0.5f, 1.f))), B, ESlateDrawEffect::None, Pn.A(FLinearColor(0.f, 0.024f, 0.063f, 0.45f * C.A)));
+			FSlateDrawElement::MakeBox(Out, Pn.Layer, G.ToPaintGeometry(FVector2f(H, H), FSlateLayoutTransform(TopLeft + FVector2f(0.6f, 1.2f))), B, ESlateDrawEffect::None, Pn.A(FLinearColor(0.f, 0.015f, 0.05f, 0.68f * C.A)));
 			FSlateDrawElement::MakeBox(Out, Pn.Layer + 1, G.ToPaintGeometry(FVector2f(H, H), FSlateLayoutTransform(TopLeft)), B, ESlateDrawEffect::None, Pn.A(C));
 		}
 	};
@@ -963,7 +965,7 @@ int32 USurvivalHUDWidget::NativePaint(const FPaintArgs& Args, const FGeometry& G
 			const float NX = CX + IconH + 9.f * S;
 			W.TextSOnBase(R.Value, NX, TY, ValF, C, 0.6f);
 			if (!R.Unit.IsEmpty()) { W.TextSOnBase(R.Unit, NX + W.Width(R.Value, ValF) + 2.f * S, TY, UnitF, WithA(C, 0.8f), 0.6f); }
-			W.Rect(FVector2f(CX, TY + 11.f * S + 1.f), FVector2f(BarW, BarH), FLinearColor(0.f, 0.024f, 0.063f, 0.2f));   // the line's own shadow
+			W.Rect(FVector2f(CX, TY + 11.f * S + 1.f), FVector2f(BarW, BarH), FLinearColor(0.f, 0.015f, 0.05f, 0.45f));   // the line's own shadow
 			W.Rect(FVector2f(CX, TY + 11.f * S), FVector2f(BarW, BarH), WithA(White, 0.3f));
 			W.Rect(FVector2f(CX, TY + 11.f * S), FVector2f(BarW * V, BarH), WithA(C, 0.95f));
 			CX += Step;
