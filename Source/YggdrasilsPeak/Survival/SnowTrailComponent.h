@@ -253,8 +253,8 @@ public:
 	 */
 	static float SnowSoftness(const FVector& Location, const FVector& GroundNormal);
 
-	/** Bare glacier ice / debris (the landscape's Glacier zones below ~6000 m), where there is no snow to sink into. */
-	static bool IsGlacierHard(const FVector& Location);
+	/** Bare glacier ice / debris (matches Glacier.hlsl & TrailDisp.hlsl), where there is no snow to sink into. */
+	static bool IsGlacierHard(const FVector& Location, float NormalZ = 1.f);
 
 	/** The mountain itself: the landscape or one of the route detail tiles (not tents, props, ice meshes). */
 	static bool IsTerrain(const FHitResult& Hit);

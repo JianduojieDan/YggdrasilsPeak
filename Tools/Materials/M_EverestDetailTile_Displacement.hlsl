@@ -68,7 +68,8 @@ MorHexFx mhx;
 float3 n=hx.SN(float3(N.xy,N.z*1.0),float3(0,0,1)); // landscape normal arrives unscaled; 1.774 = xy/z scale (1687.12/951.4, 2x landscape)
 float lf=hx.Fbm(WP.xy/30000.0); // value noise, no fixed wavelength (sine waves made visible stripes)
 float lf2=hx.Fbm(WP.xy/6000.0+31.7);
-float nzv=n.z+(lf-0.5)*0.10+(lf2-0.5)*0.05;
+float lf3=hx.Fbm(WP.xy/900.0+19.3);
+float nzv=n.z+(lf-0.5)*0.10+(lf2-0.5)*0.05+(lf3-0.5)*0.08;
 float slopeM=1.0-smoothstep(Cutoff-Soft,Cutoff+Soft,nzv);
 // detail tiles: rubble is laid over the snow by the glacier pass (TileRock), steep rock still comes from slope here
 float3 w=pow(abs(n),4.0); w=w/max(w.x+w.y+w.z,1e-6);

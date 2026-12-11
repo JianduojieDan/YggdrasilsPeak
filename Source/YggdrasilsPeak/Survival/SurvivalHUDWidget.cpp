@@ -642,10 +642,10 @@ namespace
 		void TextS(const FString& T, FVector2f Pos, const FSlateFontInfo& F, const FLinearColor& C, float Shadow = 0.5f) const
 		{
 			const FLinearColor Ink(0.f, 0.015f, 0.05f, 1.f);
-			const float S = FMath::Min(1.f, Shadow * 1.25f);
-			FSlateDrawElement::MakeText(Out, Layer, G.ToPaintGeometry(FVector2f(1.f, 1.f), FSlateLayoutTransform(Pos + FVector2f(1.2f, 2.2f))), T, F, ESlateDrawEffect::None, A(FLinearColor(Ink.R, Ink.G, Ink.B, C.A * S * 0.40f)));
-			FSlateDrawElement::MakeText(Out, Layer, G.ToPaintGeometry(FVector2f(1.f, 1.f), FSlateLayoutTransform(Pos + FVector2f(-0.6f, 0.8f))), T, F, ESlateDrawEffect::None, A(FLinearColor(Ink.R, Ink.G, Ink.B, C.A * S * 0.34f)));
-			FSlateDrawElement::MakeText(Out, Layer, G.ToPaintGeometry(FVector2f(1.f, 1.f), FSlateLayoutTransform(Pos + FVector2f(0.6f, 1.1f))), T, F, ESlateDrawEffect::None, A(FLinearColor(Ink.R, Ink.G, Ink.B, C.A * S * 0.72f)));
+			const float S = FMath::Min(1.f, Shadow * 1.55f);
+			FSlateDrawElement::MakeText(Out, Layer, G.ToPaintGeometry(FVector2f(1.f, 1.f), FSlateLayoutTransform(Pos + FVector2f(1.2f, 2.2f))), T, F, ESlateDrawEffect::None, A(FLinearColor(Ink.R, Ink.G, Ink.B, C.A * S * 0.55f)));
+			FSlateDrawElement::MakeText(Out, Layer, G.ToPaintGeometry(FVector2f(1.f, 1.f), FSlateLayoutTransform(Pos + FVector2f(-0.6f, 0.8f))), T, F, ESlateDrawEffect::None, A(FLinearColor(Ink.R, Ink.G, Ink.B, C.A * S * 0.45f)));
+			FSlateDrawElement::MakeText(Out, Layer, G.ToPaintGeometry(FVector2f(1.f, 1.f), FSlateLayoutTransform(Pos + FVector2f(0.6f, 1.1f))), T, F, ESlateDrawEffect::None, A(FLinearColor(Ink.R, Ink.G, Ink.B, C.A * S * 0.88f)));
 			FSlateDrawElement::MakeText(Out, Layer + 1, G.ToPaintGeometry(FVector2f(1.f, 1.f), FSlateLayoutTransform(Pos)), T, F, ESlateDrawEffect::None, A(C));
 		}
 		void TextSOnBase(const FString& T, float X, float BaseY, const FSlateFontInfo& F, const FLinearColor& C, float Shadow = 0.5f) const { TextS(T, FVector2f(X, BaseY - Base(F)), F, C, Shadow); }

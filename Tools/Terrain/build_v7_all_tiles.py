@@ -133,10 +133,9 @@ def build_v7_global(X, Y):
     XW, YW = X + wx, Y + wy
 
     r_macro = (
-        ridged(XW, YW, 125.0, 6.8, 311, power=2.2)
-        + ridged(XW, YW, 54.0, 3.6, 312, power=2.4)
-        + ridged(XW, YW, 24.0, 1.6, 313, power=2.5)
-        + 2.4
+        ridged(XW, YW, 125.0, 4.0, 311, power=1.8)
+        + ridged(XW, YW, 54.0, 1.8, 312, power=1.8)
+        + ridged(XW, YW, 26.0, 0.65, 313, power=1.8)
     ) * slope_mod * (1.0 - 0.55 * ice)
     # Add glacier moraine hummocks cleanly on lower debris-covered Khumbu glacier
     r_macro += (octave(X, Y, 45.0, 1.6, 106) + np.abs(octave(X, Y, 18.0, 0.8, 107))) * debris
@@ -152,22 +151,18 @@ def build_v7_global(X, Y):
     soft_rock = gaussian_filter((score > ROCK_THR).astype(float), 5.0)
     rock = sstep(0.20, 0.80, soft_rock)
 
-    # Sedimentary Everest strata & craggy rock ledges
-    dip_h = macro_surf + X * 0.08 - Y * 0.05 + octave(X, Y, 35.0, 1.2, 331)
-    step_h = 3.6
-    frac_s = (dip_h / step_h) % 1.0
-    terr = np.floor(dip_h / step_h) * step_h + step_h * sstep(0.62, 0.96, frac_s)
-    strata_delta = (terr - dip_h) * 0.55 * sstep(0.28, 0.70, slope)
-    crags = ridged(XW, YW, 13.0, 1.65, 332, power=2.6) + ridged(XW, YW, 5.5, 0.55, 333, power=2.4) + octave(X, Y, 2.8, 0.14, 334)
+    # Sedimentary Everest strata & natural alpine ledges (v7.1: removed 3.6m contour terraces to eliminate triangle sawtooths)
+    strata_delta = 0.0
+    crags = ridged(XW, YW, 28.0, 0.50, 332, power=1.7) + octave(XW, YW, 14.0, 0.18, 333)
     rock_detail = strata_delta + crags
 
-    # Sculpted wind-carved snow ridges (sastrugi) & drifts (crisp snow relief even on moderate slopes!)
-    drift = octave(XW, YW, 38.0, 1.45, 341) + octave(XW, YW, 15.0, 0.55, 342)
-    w_proj = (X * 0.88 + Y * 0.47 + octave(X, Y, 26.0, 6.5, 343)) / 7.5
+    # Gentle wind-carved snow swells & soft sastrugi (v7.1: smooth under boots, crisp in normal map)
+    drift = octave(XW, YW, 38.0, 0.90, 341) + octave(XW, YW, 15.0, 0.30, 342)
+    w_proj = (X * 0.88 + Y * 0.47 + octave(X, Y, 26.0, 6.5, 343)) / 12.0
     saw = w_proj % 1.0
     saw = np.where(saw < 0.78, saw / 0.78, (1.0 - saw) / 0.22)
     sastrugi_mask = 0.40 + 0.60 * sstep(-0.2, 0.7, octave(X, Y, 55.0, 1.0, 344))
-    sastrugi = (saw ** 1.8 - 0.35) * 0.72 * sastrugi_mask * (1.0 - 0.5 * ice)
+    sastrugi = (saw ** 1.8 - 0.35) * 0.22 * sastrugi_mask * (1.0 - 0.5 * ice)
     snow_detail = drift + sastrugi
 
     detail = snow_detail * (1.0 - rock) + rock_detail * rock
@@ -195,17 +190,19 @@ def build_v7_global(X, Y):
 
     full_new = smooth + r_macro * k_macro + detail * k_detail
     fade = 1.0 - sstep(CORE_M, FADE_M, dist)
-    Z_raw = land + (full_new - land) * fade - 0.3 * sstep(FADE_M, SKIRT_M, dist)
-    # Smooth soft floor above Z_v6 - 0.30m (no 17m facets, zero coarse Landscape poke-through!)
-    floor_z = Z_v6 - 0.30 * fade
-    diff = Z_raw - floor_z
-    Z_new = floor_z + np.log1p(np.exp(np.clip(diff * 2.5, -20.0, 20.0))) / 2.5
-    # On Dingboche village core (< 120m from camp 0), blend back cleanly to Z_v6 so Chapter 1 props stay 100% flush
+    skirt = 0.3 * sstep(FADE_M, SKIRT_M, dist)
+    Z_raw = land + (full_new - land) * fade - skirt
+    # Strictly >= max(land, Z_v6) + 0.35m inside CORE_M: zero Landscape_Smooth poke-through & zero collision theft!
+    land_floor = np.maximum(land - skirt, Z_v6) + 0.35 * fade
+    diff = Z_raw - land_floor
+    Z_new = land_floor + fade * (np.log1p(np.exp(np.clip(diff * 2.5, -20.0, 20.0))) / 2.5)
+    # On Dingboche village core (< 120m from camp 0), blend back cleanly to safe floor so Chapter 1 props stay flush
     d_ch1 = np.hypot(X - _W['camps'][0][0], Y - _W['camps'][0][1])
     ch1_w = sstep(110.0, 190.0, d_ch1)
-    Z_new = Z_v6 + (Z_new - Z_v6) * ch1_w
+    Z_ch1_safe = np.maximum(Z_v6, land - skirt + 0.25 * fade)
+    Z_new = Z_ch1_safe + (Z_new - Z_ch1_safe) * ch1_w
     rockw_new = rockw * fade
-    return Z_new, rockw_new, dist
+    return Z_new, rockw_new, dist, land
 
 def write_obj(path, X, Y, Z, U, keep, piv):
     quad = keep[:-1, :-1] | keep[1:, :-1] | keep[:-1, 1:] | keep[1:, 1:]
@@ -226,15 +223,33 @@ def build_one_tile(name):
     xs = np.arange(x0 - MARGIN, x0 + TILE + MARGIN + 1, 1.0)
     ys = np.arange(y0 - MARGIN, y0 + TILE + MARGIN + 1, 1.0)
     X, Y = np.meshgrid(xs, ys)
-    Z_new, R_new, dist = build_v7_global(X, Y)
+    Z_new, R_new, dist, land = build_v7_global(X, Y)
     c = np.s_[MARGIN:-MARGIN, MARGIN:-MARGIN]
-    TX, TY, TZ, TR, TD = X[c], Y[c], Z_new[c], R_new[c], dist[c]
+    TX, TY, TZ, TR, TD, TL = X[c], Y[c], Z_new[c], R_new[c], dist[c], land[c]
     keep = TD < EMIT_M
     if not keep.any():
         return name, None, 0, 0, None
     piv = [x0 + TILE / 2.0, y0 + TILE / 2.0, float(TZ[keep].min())]
     tris = write_obj(os.path.join(OUT, name + '.obj'), TX, TY, TZ, TR, keep, piv)
     col_tris = write_obj(os.path.join(OUT, name + '_col.obj'), TX[::2, ::2], TY[::2, ::2], TZ[::2, ::2], TR[::2, ::2], keep[::2, ::2], piv)
+
+    hdir = os.path.join(OUT, 'v71_heights')
+    os.makedirs(hdir, exist_ok=True)
+    np.savez(os.path.join(hdir, name + '.npz'), x0=np.float32(x0), y0=np.float32(y0), Z=TZ.astype(np.float32))
+
+    # Quantitative audits: 1) min clearance above Landscape_Smooth inside CORE_M; 2) 1m vs 2m collision mismatch
+    core_m = keep & (TD < CORE_M)
+    min_clear_m = float(np.min(TZ[core_m] - TL[core_m])) if core_m.any() else 999.0
+    col_Z = TZ[::2, ::2]
+    # Bilinear / tri-split interpolation of 2m col_Z back to 1m grid (matching write_obj tri split u >= v)
+    up_Z = np.empty_like(TZ)
+    up_Z[::2, ::2] = col_Z
+    up_Z[::2, 1::2] = 0.5 * (col_Z[:, :-1] + col_Z[:, 1:])
+    up_Z[1::2, ::2] = 0.5 * (col_Z[:-1, :] + col_Z[1:, :])
+    up_Z[1::2, 1::2] = 0.5 * (col_Z[:-1, :-1] + col_Z[1:, 1:])
+    rd_tile = _W['rtree'].query(np.c_[TX.ravel(), TY.ravel()])[0].reshape(TX.shape)
+    route_m = keep & (rd_tile < 40.0)
+    max_col_err_cm = float(np.max(np.abs(TZ[route_m] - up_Z[route_m])) * 100.0) if route_m.any() else 0.0
 
     # Return only the 4 border vectors (501 floats each) for exact 301-border seam audit!
     K0 = keep.astype(bool)
@@ -244,6 +259,7 @@ def build_one_tile(name):
         TZ[:, -1].astype(np.float64), K0[:, -1],  # East
         TZ[0, :].astype(np.float64), K0[0, :],    # North
         TZ[-1, :].astype(np.float64), K0[-1, :],  # South
+        min_clear_m, max_col_err_cm,
     )
     return name, piv, tris, col_tris, edge_info
 
@@ -252,9 +268,12 @@ if __name__ == '__main__':
     tiles_json_path = os.path.join(OUT, 'tiles.json')
     index = json.load(open(tiles_json_path))
     names = sorted(index.keys())
-    print(f'=== BUILDING ALL {len(names)} TILES (v7 SEAMLESS ALPINE RELIEF, 6 WORKERS) ===', flush=True)
+    print(f'=== BUILDING ALL {len(names)} TILES (v7.1 SMOOTH ALPINE RELIEF, 6 WORKERS) ===', flush=True)
     edges = {}
     done = 0
+    global_min_clear = 999.0
+    global_max_col_err = 0.0
+    worst_col_tile = ''
     with ProcessPoolExecutor(max_workers=6, initializer=_init_worker) as ex:
         futs = {ex.submit(build_one_tile, nm): nm for nm in names}
         for fut in as_completed(futs):
@@ -262,8 +281,12 @@ if __name__ == '__main__':
             done += 1
             if piv is not None:
                 index[name] = piv
-                tx, ty, wZ, wK, eZ, eK, nZ, nK, sZ, sK = edge_info
+                tx, ty, wZ, wK, eZ, eK, nZ, nK, sZ, sK, mc, ce = edge_info
                 edges[(tx, ty)] = (name, wZ, wK, eZ, eK, nZ, nK, sZ, sK)
+                if mc < global_min_clear: global_min_clear = mc
+                if ce > global_max_col_err:
+                    global_max_col_err = ce
+                    worst_col_tile = name
             if done % 15 == 0 or done == len(names):
                 print(f'  [{done:3d}/{len(names)}] elapsed={time.time()-t0:5.1f}s  last={name} tris={tris} col={col_tris}', flush=True)
 
@@ -290,5 +313,7 @@ if __name__ == '__main__':
                 err = float(np.max(np.abs(sZ[m] - nZ2[m]))) * 1000.0
                 if err > max_err_mm:
                     max_err_mm, worst_pair = err, f'{nm} <-> {nm2} (S/N)'
-    print(f'\n=== FULL 185-TILE v7 SEAM AUDIT ({borders_checked} borders): MAX ERROR = {max_err_mm:.4f} mm (worst: {worst_pair}) ===', flush=True)
+    print(f'\n=== FULL 185-TILE v7.1 SEAM AUDIT ({borders_checked} borders): MAX ERROR = {max_err_mm:.4f} mm (worst: {worst_pair}) ===', flush=True)
+    print(f'=== CLEARANCE AUDIT: min(Z_new - land) inside CORE_M = {global_min_clear:.4f} m ===', flush=True)
+    print(f'=== COLLISION AUDIT: max 1m-vs-2m error (rd < 40m) = {global_max_col_err:.2f} cm (worst: {worst_col_tile}) ===', flush=True)
     print(f'ALL_185_TILES_BUILT in {time.time()-t0:.1f}s', flush=True)

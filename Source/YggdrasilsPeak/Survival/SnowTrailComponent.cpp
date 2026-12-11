@@ -958,7 +958,7 @@ void USnowTrailComponent::TickComponent(float DeltaTime, ELevelTick TickType, FA
 	}
 	bStormFilling = bStorm;
 
-	if (const float Auto = CVarAutoWalk.GetValueOnGameThread(); Auto > 0.f)
+	if (const float Auto = CVarAutoWalk.GetValueOnGameThread(); FMath::Abs(Auto) > 0.f)
 	{
 		if (APawn* Pawn = Cast<APawn>(GetOwner()))
 		{
@@ -968,7 +968,7 @@ void USnowTrailComponent::TickComponent(float DeltaTime, ELevelTick TickType, FA
 				Dir = FRotator(0.f, Yaw, 0.f).Vector();
 				if (AController* C = Pawn->GetController()) { C->SetControlRotation(FRotator(0.f, Yaw, 0.f)); }
 			}
-			Pawn->AddMovementInput(Dir, FMath::Min(Auto, 1.f));
+			Pawn->AddMovementInput(Dir, FMath::Clamp(Auto, -1.f, 1.f));
 		}
 	}
 	if (const float Pitch = CVarAutoPitch.GetValueOnGameThread(); Pitch > -900.f)
@@ -1221,9 +1221,22 @@ namespace
 				return 0.f;
 			}
 			const double Extent = 3374.24 * 1009.0;
-			const int32 X = FMath::FloorToInt32((Location.X + 504000.0) / Extent * Size);
-			const int32 Y = FMath::FloorToInt32((Location.Y + 504000.0) / Extent * Size);
-			return (X >= 0 && Y >= 0 && X < Size && Y < Size) ? Pixels[Y * Size + X] / 255.f : 0.f;
+			const double Px = (Location.X + 504000.0) / Extent * Size - 0.5;
+			const double Py = (Location.Y + 504000.0) / Extent * Size - 0.5;
+			const int32 X0 = FMath::FloorToInt32(Px), Y0 = FMath::FloorToInt32(Py);
+			if (X0 < 0 || Y0 < 0 || X0 >= Size || Y0 >= Size)
+			{
+				return 0.f;
+			}
+			const int32 X1 = FMath::Min(X0 + 1, Size - 1);
+			const int32 Y1 = FMath::Min(Y0 + 1, Size - 1);
+			const float Fx = FMath::Clamp(static_cast<float>(Px - X0), 0.f, 1.f);
+			const float Fy = FMath::Clamp(static_cast<float>(Py - Y0), 0.f, 1.f);
+			const float V00 = Pixels[Y0 * Size + X0] / 255.f;
+			const float V10 = Pixels[Y0 * Size + X1] / 255.f;
+			const float V01 = Pixels[Y1 * Size + X0] / 255.f;
+			const float V11 = Pixels[Y1 * Size + X1] / 255.f;
+			return FMath::Lerp(FMath::Lerp(V00, V10, Fx), FMath::Lerp(V01, V11, Fx), Fy);
 		}
 	};
 	FGlacierMask GlacierMask;
@@ -1237,13 +1250,57 @@ namespace
 	}
 }
 
-bool USnowTrailComponent::IsGlacierHard(const FVector& Location)
+bool USnowTrailComponent::IsGlacierHard(const FVector& Location, float NormalZ)
 {
-	// Same zones as the landscape's Glacier node (debris tongue and bare ice up to ~6000 m); its noisy snow patches
-	// can't be matched on the CPU (GPU sin differs), so the whole zone counts as rubble / ice here.
+	// Synced with M_EverestDetailTile_Glacier.hlsl & TrailDisp.hlsl (integer hash + Fbm + snow-patch masks).
+	const float G = GlacierMask.Sample(Location);
+	if (G < 0.005f)
+	{
+		return false;
+	}
+	auto SmoothStep = [](float A, float B, float X) -> float
+	{
+		const float T = FMath::Clamp((X - A) / (B - A), 0.f, 1.f);
+		return T * T * (3.f - 2.f * T);
+	};
+	auto GlacierIH = [](int32 Ix, int32 Iy) -> float
+	{
+		uint32 H = static_cast<uint32>(Ix) * 0x8da6b343u + static_cast<uint32>(Iy) * 0xd8163841u;
+		H ^= H >> 15; H *= 0x2c1b3c6du; H ^= H >> 12; H *= 0x297a2d39u; H ^= H >> 15;
+		return static_cast<float>(H & 0xffffffu) / 16777216.0f;
+	};
+	auto GlacierVN = [&](double X, double Y) -> float
+	{
+		const int32 Ix = FMath::FloorToInt32(X), Iy = FMath::FloorToInt32(Y);
+		const float Fx = static_cast<float>(X - Ix), Fy = static_cast<float>(Y - Iy);
+		const float Ux = Fx * Fx * (3.f - 2.f * Fx), Uy = Fy * Fy * (3.f - 2.f * Fy);
+		return FMath::Lerp(
+			FMath::Lerp(GlacierIH(Ix, Iy), GlacierIH(Ix + 1, Iy), Ux),
+			FMath::Lerp(GlacierIH(Ix, Iy + 1), GlacierIH(Ix + 1, Iy + 1), Ux),
+			Uy);
+	};
+	auto GlacierFbm = [&](double X, double Y) -> float
+	{
+		return 0.5f * GlacierVN(X, Y)
+			+ 0.3f * GlacierVN(X * 2.13 + 17.3, Y * 2.13 + 17.3)
+			+ 0.2f * GlacierVN(X * 4.71 + 5.1, Y * 4.71 + 5.1);
+	};
+
 	const USurvivalConfig* C = GetDefault<USurvivalConfig>();
-	const float Elevation = C->ReferenceElevationMeters + float(Location.Z - C->ReferenceWorldZ) / 100.f;
-	return Elevation < 5975.f && GlacierMask.Sample(Location) > 0.5f;
+	const float Elev = C->ReferenceElevationMeters + float(Location.Z - C->ReferenceWorldZ) / 100.f;
+	const float Wob = (GlacierFbm(Location.X / 9000.0, Location.Y / 9000.0) - 0.5f) * 300.f;
+	const float Debris = 1.f - SmoothStep(5050.f, 5230.f, Elev + Wob);
+	const float Bare = (1.f - Debris) * (1.f - SmoothStep(6450.f, 6800.f, Elev + Wob));
+	const float PatchN = GlacierFbm(Location.X / 3600.0 + 11.0, Location.Y / 3600.0 + 11.0)
+		+ (GlacierFbm(Location.X / 420.0 + 3.0, Location.Y / 420.0 + 3.0) - 0.5f) * 0.06f;
+	const float Nz = FMath::Clamp(NormalZ, 0.f, 1.f);
+	const float KeepD = SmoothStep(0.68f, 0.74f, PatchN + (Nz - 0.9f) * 0.6f);
+	const float KeepB = SmoothStep(0.54f, 0.64f, PatchN + (Nz - 0.85f) * 0.8f);
+	const float FloorOnly = SmoothStep(0.55f, 0.75f, Nz);
+	const float AD = G * Debris * (1.f - KeepD) * FloorOnly;
+	const float AB = G * Bare * (1.f - KeepB) * FMath::Lerp(0.35f, 1.f, FloorOnly);
+	const float Hardness = FMath::Clamp(AD + AB * 0.45f, 0.f, 1.f);
+	return Hardness > 0.46f;
 }
 
 void USnowTrailComponent::LoadDefaultFootsteps()
@@ -1286,11 +1343,11 @@ const TArray<TObjectPtr<USoundBase>>* USnowTrailComponent::PickStepSet(const FHi
 	{
 		const USurvivalConfig* C = GetDefault<USurvivalConfig>();
 		const float ElevationM = C->ReferenceElevationMeters + float(Hit.ImpactPoint.Z - C->ReferenceWorldZ) / 100.f;
-		if (IsRock(Hit) || (IsGlacierHard(Hit.ImpactPoint) && ElevationM < 5250.f))
+		if (IsRock(Hit) || (IsGlacierHard(Hit.ImpactPoint, Hit.ImpactNormal.Z) && ElevationM < 5250.f))
 		{
 			Set = &RubbleSteps;
 		}
-		else if (IsGlacierHard(Hit.ImpactPoint) || SnowSoftness(Hit.ImpactPoint, Hit.ImpactNormal) < 0.15f)
+		else if (IsGlacierHard(Hit.ImpactPoint, Hit.ImpactNormal.Z) || SnowSoftness(Hit.ImpactPoint, Hit.ImpactNormal) < 0.15f)
 		{
 			Set = &IceSteps;
 		}
@@ -1519,7 +1576,7 @@ bool USnowTrailComponent::IsRock(const FHitResult& Hit)
 bool USnowTrailComponent::IsSnow(const FHitResult& Hit)
 {
 	// The mountain's own snow: not tents, props, rock or glacier rubble / bare ice.
-	if (!IsTerrain(Hit) || IsRock(Hit) || IsGlacierHard(Hit.ImpactPoint))
+	if (!IsTerrain(Hit) || IsRock(Hit) || IsGlacierHard(Hit.ImpactPoint, Hit.ImpactNormal.Z))
 	{
 		return false;
 	}
@@ -1668,8 +1725,11 @@ void USnowTrailComponent::TickClumps(float DeltaTime)
 
 void USnowTrailComponent::StampPrint(const FHitResult& Hit, const FVector& WalkDirection, bool bLeft)
 {
-	// rubble and bare glacier ice take no print (the trench shade drew a blue channel across the moraine, 2026-11-11)
-	if (!IsSnow(Hit) || (IsTerrain(Hit) && IsGlacierHard(Hit.ImpactPoint)))
+	// Flat snow-capped Icefall static meshes take a fallback boot decal even though they aren't terrain trail-map tiles.
+	const UStaticMeshComponent* HitSMC = Cast<UStaticMeshComponent>(Hit.GetComponent());
+	const bool bIcefallSnowTop = !IsTerrain(Hit) && Hit.ImpactNormal.Z >= 0.78f && HitSMC && HitSMC->GetStaticMesh()
+		&& HitSMC->GetStaticMesh()->GetName().StartsWith(TEXT("SM_Ice"));
+	if (!bIcefallSnowTop && (!IsSnow(Hit) || (IsTerrain(Hit) && IsGlacierHard(Hit.ImpactPoint, Hit.ImpactNormal.Z))))
 	{
 		return;
 	}
@@ -1687,7 +1747,7 @@ void USnowTrailComponent::StampPrint(const FHitResult& Hit, const FVector& WalkD
 	{
 		KickClumps(Hit.ImpactPoint, Normal, WalkDirection, Softness);
 	}
-	if (CVarSnowTrails.GetValueOnGameThread() == 0 || !FootprintMaterial)
+	if ((!bIcefallSnowTop && CVarSnowTrails.GetValueOnGameThread() == 0) || !FootprintMaterial)
 	{
 		return;
 	}
