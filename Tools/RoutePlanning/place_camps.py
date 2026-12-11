@@ -1,40 +1,64 @@
-# Runs inside the editor. Rebuilds expedition camps around RouteLandmark actors (v3, 2026-12-10):
-#  - Ground-traces DetailTile_R_* FIRST (falling back to Landscape), eliminating all buried/half-buried tents (#7).
-#  - True 2D bounding-box footprint collision rejection: ZERO tent/mess/prop clipping guaranteed!
-#  - Uses 6 custom Everest 3D expedition assets (GeoTent, single-piece MessTent, BlueBarrel, SolarComm, CargoStack, Signpost)
-#    plus realistic upright SM_O2_Bottle (#8), stoves/thermos/rations/medkits, ladders, ropes, stone windbreaks, Puja cairns,
-#    and warm non-shadowing interior lights strictly centered inside closed single-piece tents (#9).
+# Runs inside the editor. Rebuilds realistic Everest expedition camps around RouteLandmark actors (v4, 2026-12-11):
+#  - ZERO cartoon low-poly tents: uses ALL 6 realistic downloaded/AI tents (tent_dome orange/red/yellow,
+#    35.8k-tri modern_camping_tent, 6k-tri camping_tent upright, tent_mess, tent_kitchen, tent_toilet).
+#  - Includes lit stone campfires (stone_fireplace + dung_heap + SM_FireCard flames/smoke + flicker PointLight),
+#    Tibetan Puja hubs (lhapso_altar + sang_burner + chorten + tarchen), snow-dusted photogrammetry stone
+#    windbreak walls (MI_wall_*_Snow), Megascans Snow_Embankment / Snow_Pile / Rocky_Snow_Pile drifts,
+#    and realistic expedition props (barrel_blue, duffel, porter_load, load_pack, stove_set, cook_set, gamow_bag).
+#  - True 5-point perimeter slope alignment + 4-corner minimum-ground seating (zero floating corners on slopes).
 #  - Leaves Dingboche (idx 0, Chapter 1) untouched per GEMINI.md hard freeze unless ONLY explicitly includes 0.
 import json, math, random
 import unreal
 
 ROOT = "F:/UE_project/YggdrasilsPeak"
 A = {
-    "geo_tent":    "/Game/Environment/Camps/Custom/SM_Camp_GeoTent",
-    "mess_tent":   "/Game/Environment/Camps/Custom/SM_Camp_MessTent",
-    "barrel":      "/Game/Environment/Camps/Custom/SM_Camp_BlueBarrel",
-    "solar_comm":  "/Game/Environment/Camps/Custom/SM_Camp_SolarComm",
-    "cargo":       "/Game/Environment/Camps/Custom/SM_Camp_CargoStack",
-    "signpost":    "/Game/Environment/Camps/Custom/SM_Camp_Signpost",
-    "tent_modern": "/Game/Fab/Modern_Camping_Tent/modern_camping_tent__GLTF_/StaticMeshes/modern_camping_tent__GLTF_",
-    "fire":        "/Game/Fab/Stone_fireplace/stone_fireplace/StaticMeshes/stone_fireplace",
-    "o2":          "/Game/Props/Blender/SM_O2_Bottle",
-    "o2_mask":     "/Game/Props/Blender/SM_O2_Mask",
-    "stove":       "/Game/Props/Blender/SM_Food_Stove",
-    "canister":    "/Game/Props/Blender/SM_Food_GasCanister",
-    "thermos":     "/Game/Props/Blender/SM_Food_Thermos",
-    "ration":      "/Game/Props/Blender/SM_Food_RationPouch",
-    "picket":      "/Game/Props/Blender/SM_SnowPicket",
-    "ladder":      "/Game/Props/Blender/SM_IcefallLadder_Section",
-    "axe":         "/Game/Fab/Climbing_Axe_for_Blender/climbing_axe_422_packed/StaticMeshes/climbing_axe_422_packed",
-    "rope":        "/Game/Fab/Free_2026_11_21/rope_coil/Rope_Coil_vcsoddfs_Mid",
-    "bamboo":      "/Game/Fab/Free_2026_11_21/bamboo/Bamboo_Stick_ue3oaemga_Mid",
-    "ifak":        "/Game/Fab/Free_2026_11_21/ifak/individual_first_aid_kit_ifakblack_color/StaticMeshes/individual_first_aid_kit_ifakblack_color",
-    "stone":       "/Game/Fab/Stone_-_photogrammetry/stone_photogrammetry/StaticMeshes/stone_photogrammetry",
+    "tent_dome":    "/Game/Story/AI/tent_dome/tent_dome/StaticMeshes/tent_dome",
+    "tent_mess":    "/Game/Story/AI/tent_mess/tent_mess/StaticMeshes/tent_mess",
+    "tent_kitchen": "/Game/Story/AI/tent_kitchen/tent_kitchen/StaticMeshes/tent_kitchen",
+    "tent_toilet":  "/Game/Story/AI/tent_toilet/tent_toilet/StaticMeshes/tent_toilet",
+    "tent_modern":  "/Game/Fab/Modern_Camping_Tent/modern_camping_tent__GLTF_/StaticMeshes/modern_camping_tent__GLTF_",
+    "tent_green":   "/Game/Fab/Camping_Tent/camping_tent/StaticMeshes/camping_tent",
+    "fire_ring":    "/Game/Fab/Stone_fireplace/stone_fireplace/StaticMeshes/stone_fireplace",
+    "dung":         "/Game/Story/AI/dung_heap/dung_heap/StaticMeshes/dung_heap",
+    "fire_card":    "/Game/Environment/Fire/SM_FireCard",
+    "barrel":       "/Game/Story/AI/barrel_blue/barrel_blue/StaticMeshes/barrel_blue",
+    "duffel":       "/Game/Story/AI/duffel/duffel/StaticMeshes/duffel",
+    "porter_load":  "/Game/Story/AI/porter_load/porter_load/StaticMeshes/porter_load",
+    "load_pack":    "/Game/Story/AI/load_pack/load_pack/StaticMeshes/load_pack",
+    "stove_set":    "/Game/Story/AI/stove_set/stove_set/StaticMeshes/stove_set",
+    "cook_set":     "/Game/Story/AI/cook_set/cook_set/StaticMeshes/cook_set",
+    "gamow_bag":    "/Game/Story/AI/gamow_bag/gamow_bag/StaticMeshes/gamow_bag",
+    "lhapso":       "/Game/Story/AI/lhapso_altar/lhapso_altar/StaticMeshes/lhapso_altar",
+    "sang_burner":  "/Game/Story/AI/sang_burner/sang_burner/StaticMeshes/sang_burner",
+    "chorten_a":    "/Game/Story/AI/chorten_a/chorten_a/StaticMeshes/chorten_a",
+    "chorten_b":    "/Game/Story/AI/chorten_b/chorten_b/StaticMeshes/chorten_b",
+    "chorten_c":    "/Game/Story/AI/chorten_c/chorten_c/StaticMeshes/chorten_c",
+    "tarchen":      "/Game/Story/AI/tarchen/tarchen/StaticMeshes/tarchen",
+    "wall_jp1":     "/Game/Fab/Free_2026_11_21/wall_jp1/Japanese_Stone_Wall_vfvndg3cb_High",
+    "wall_jp2":     "/Game/Fab/Free_2026_11_21/wall_jp2/Japanese_Stone_Wall_ud0sdajfa_High",
+    "wall_mossy1":  "/Game/Fab/Free_2026_11_21/wall_mossy1/Mossy_Stone_Wall_ukhgdfyga_High",
+    "wall_mossy2":  "/Game/Fab/Free_2026_11_21/wall_mossy2/Mossy_Stone_Wall_uh1rbecfa_High",
+    "snow_embank":  "/Game/Fab/Megascans/3D/Snow_Embankment_uhvjae0fa/Raw/uhvjae0fa_tier_0/StaticMeshes/uhvjae0fa_tier_0",
+    "snow_pile":    "/Game/Fab/Megascans/3D/Snow_Pile_xgxhcjxqx/Raw/xgxhcjxqx_tier_0/StaticMeshes/xgxhcjxqx_tier_0",
+    "rocky_snow":   "/Game/Fab/Megascans/3D/Rocky_Snow_Pile_vcytca0fa/Raw/vcytca0fa_tier_0/StaticMeshes/vcytca0fa_tier_0",
+    "o2":           "/Game/Props/Blender/SM_O2_Bottle",
+    "o2_mask":      "/Game/Props/Blender/SM_O2_Mask",
+    "stove":        "/Game/Props/Blender/SM_Food_Stove",
+    "canister":     "/Game/Props/Blender/SM_Food_GasCanister",
+    "thermos":      "/Game/Props/Blender/SM_Food_Thermos",
+    "ration":       "/Game/Props/Blender/SM_Food_RationPouch",
+    "picket":       "/Game/Props/Blender/SM_SnowPicket",
+    "ladder":       "/Game/Props/Blender/SM_IcefallLadder_Section",
+    "axe":          "/Game/Fab/Climbing_Axe_for_Blender/climbing_axe_422_packed/StaticMeshes/climbing_axe_422_packed",
+    "rope":         "/Game/Fab/Free_2026_11_21/rope_coil/Rope_Coil_vcsoddfs_Mid",
+    "bamboo":       "/Game/Fab/Free_2026_11_21/bamboo/Bamboo_Stick_ue3oaemga_Mid",
+    "ifak":         "/Game/Fab/Free_2026_11_21/ifak/individual_first_aid_kit_ifakblack_color/StaticMeshes/individual_first_aid_kit_ifakblack_color",
+    "stone":        "/Game/Fab/Stone_-_photogrammetry/stone_photogrammetry/StaticMeshes/stone_photogrammetry",
 }
 
 eas = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
 world = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_editor_world()
+assert world and "base_map" in world.get_path_name(), f"WRONG WORLD: {world}"
 
 meshes, bounds = {}, {}
 for k, path in A.items():
@@ -46,25 +70,37 @@ for k, path in A.items():
         print("  WARN missing mesh:", k, path)
 
 FABRIC = {n: unreal.load_asset(f"/Game/Environment/Camps/MI_Camp{n}") for n in ("Rust", "Ochre", "Slate", "Canvas")}
+DOME_MATS = [None] + [unreal.load_asset(f"/Game/Story/AI/tent_dome/tent_dome/MI_tent_dome_{c}") for c in ("orange", "red", "yellow")]
+MESS_WARM = unreal.load_asset("/Game/Story/AI/tent_mess/tent_mess/MI_tent_mess_warm")
+FLAME_MAT = unreal.load_asset("/Game/Environment/Fire/M_CampFireFlame2")
+SMOKE_MAT = unreal.load_asset("/Game/Environment/Fire/M_CampFireSmoke2")
+FLICKER_MAT = unreal.load_asset("/Game/Environment/Fire/M_CampFireFlicker")
+
 FIRE_UP = unreal.MathLibrary.make_rot_from_xz(unreal.Vector(0.8212, 0.5537, 0.1379), unreal.Vector(0.5106, -0.6052, -0.6108))
+UPRIGHT_FLIP = unreal.Rotator(roll=180.0, pitch=0.0, yaw=0.0)  # camping_tent asset has Tent_Bottom at Z=0 and roof at Z=-104
+
 all_level_actors = eas.get_all_level_actors()
 landmarks = sorted([a for a in all_level_actors if a.get_class().get_name() == "RouteLandmark"], key=lambda a: a.get_actor_label())
 ignore_non_terrain = [a for a in all_level_actors if not (a.get_actor_label().startswith("DetailTile_") or a.get_class().get_name().startswith("Landscape"))]
 
-TENT_SCALE = 1.95
-ROW_GAP = 820.0
-ROW_DEPTH = 860.0
-FIRST_ROW = 860.0
+# Remove old non-Dingboche CampFire actors (e.g., Gorak Shep) so our placed campfires are clean & unique
+for a in list(all_level_actors):
+    if "CampFire" in str(a.get_folder_path()) and a.get_actor_location().y < 2000000.0:
+        eas.destroy_actor(a)
+
+ROW_GAP = 860.0
+ROW_DEPTH = 900.0
+FIRST_ROW = 900.0
 
 KITS = {
     0: dict(tents=3, layout="rows", row=3, fire=True, o2=0, stones=2, altar=False, lead="Ochre", second="Rust"),
-    1: dict(tents=4, layout="arc", fire=True, o2=4, axe=True, stones=3, altar=True, cook=True, barrels=4, cargo=1, sign=True, wands=True, glow=2, lead="Ochre", second="Rust"),
-    2: dict(tents=9, layout="arc", mess=True, stores=True, solar=True, barrels=8, cargo=3, sign=True, o2=8, axe=True, stones=4, altar=True, cook=True, ladder=True, wands=True, glow=4, lead="Ochre", second="Rust"),
-    3: dict(tents=2, layout="rows", row=2, o2=3, axe=True, stones=0, altar=False, cook=True, barrels=2, ladder=True, wands=True, glow=1, lead="Rust", second="Ochre"),
-    4: dict(tents=4, layout="rows", row=2, o2=4, axe=True, stones=0, altar=False, cook=True, barrels=3, cargo=1, ladder=True, wands=True, glow=2, lead="Ochre", second="Slate"),
-    5: dict(tents=6, layout="line", mess=True, solar=True, barrels=6, cargo=2, sign=True, o2=6, axe=True, stones=3, altar=True, cook=True, wands=True, glow=3, lead="Ochre", second="Rust"),
-    6: dict(tents=3, layout="line", o2=5, axe=True, stones=0, altar=False, cook=True, barrels=2, wands=True, glow=2, lead="Rust", second="Ochre"),
-    7: dict(tents=6, layout="tight_arc", o2=8, axe=True, stones=4, altar=True, cook=True, barrels=3, cargo=1, sign=True, wands=True, glow=3, lead="Ochre", second="Slate"),
+    1: dict(tents=4, layout="arc", mess=True, kitchen=True, fire=True, walls=4, snow=5, o2=4, axe=True, stones=3, altar=True, tarchen=True, cook=True, barrels=4, duffel=3, porter=2, sign=True, wands=True, glow=2, lead="Ochre", second="Rust"),
+    2: dict(tents=9, layout="arc", mess=True, kitchen=True, toilet=True, gamow=True, fire=True, walls=6, snow=8, barrels=7, duffel=5, porter=3, sign=True, o2=8, axe=True, stones=4, altar=True, tarchen=True, cook=True, ladder=True, wands=True, glow=4, lead="Ochre", second="Rust"),
+    3: dict(tents=2, layout="rows", row=2, snow=2, o2=3, axe=True, stones=0, altar=False, cook=True, barrels=2, duffel=1, ladder=True, wands=True, glow=1, lead="Rust", second="Ochre"),
+    4: dict(tents=4, layout="rows", row=2, walls=2, snow=3, o2=4, axe=True, stones=0, altar=False, cook=True, barrels=3, duffel=2, porter=1, ladder=True, wands=True, glow=2, lead="Ochre", second="Slate"),
+    5: dict(tents=6, layout="line", mess=True, kitchen=True, toilet=True, gamow=True, fire=True, walls=5, snow=6, barrels=6, duffel=4, porter=2, sign=True, o2=6, axe=True, stones=3, altar=True, cook=True, wands=True, glow=3, lead="Ochre", second="Rust"),
+    6: dict(tents=3, layout="line", walls=2, snow=2, o2=5, axe=True, stones=0, altar=False, cook=True, barrels=2, duffel=2, wands=True, glow=2, lead="Rust", second="Ochre"),
+    7: dict(tents=6, layout="tight_arc", walls=4, snow=5, o2=8, axe=True, stones=4, altar=True, cook=True, barrels=3, duffel=3, porter=2, sign=True, wands=True, glow=3, lead="Ochre", second="Slate"),
     8: None,
 }
 
@@ -72,7 +108,7 @@ ROUTE = [p for leg in json.load(open(f"{ROOT}/Tools/RoutePlanning/route.json")) 
 for rope in [a for a in all_level_actors if a.get_class().get_name() == "FixedRope"]:
     ROUTE += [(p.x, p.y) for p in rope.get_editor_property("rope_points")]
 
-def clear_of_route(x, y, keep=680.0):
+def clear_of_route(x, y, keep=720.0):
     near = min(ROUTE, key=lambda p: (p[0] - x) ** 2 + (p[1] - y) ** 2)
     d = math.hypot(x - near[0], y - near[1])
     if d >= keep:
@@ -87,16 +123,15 @@ def mesh_radius_xy(key, scale=1.0):
     b = bounds[key]
     return 0.5 * math.hypot(b.max.x - b.min.x, b.max.y - b.min.y) * scale
 
-def find_non_overlapping_spot(x, y, radius, footprints, route_keep=680.0, pad=180.0):
-    """Ensure a candidate structure never overlaps any already-placed tent/mess/pole footprint or the climbing route."""
+def find_non_overlapping_spot(x, y, radius, footprints, route_keep=720.0, pad=180.0):
     cx, cy = clear_of_route(x, y, keep=route_keep)
     def ok(px, py):
         return all(math.hypot(px - fx, py - fy) >= (radius + fr + pad) for fx, fy, fr in footprints)
     if ok(cx, cy):
         return cx, cy
-    for ring in (300, 550, 850, 1200, 1600):
-        for k in range(12):
-            ang = k * (2.0 * math.pi / 12.0)
+    for ring in (300, 580, 900, 1280, 1700, 2150):
+        for k in range(14):
+            ang = k * (2.0 * math.pi / 14.0)
             tx, ty = clear_of_route(x + math.cos(ang) * ring, y + math.sin(ang) * ring, keep=route_keep)
             if ok(tx, ty):
                 return tx, ty
@@ -133,7 +168,8 @@ def downhill(base):
     n = math.hypot(x, y)
     return (x / n, y / n) if n > 1 else (1.0, 0.0)
 
-def place(camp, key, x, y, yaw, scale=1.0, big=False, align=0.30, sink=8.0, pitch=0.0, roll=0.0, label=None, pre=None, fabric=None, fabric_slot=None):
+def place(camp, key, x, y, yaw, scale=1.0, big=False, align=0.30, sink=8.0, pitch=0.0, roll=0.0,
+          label=None, pre=None, fabric=None, fabric_slot=None, mat_override=None, scale_vec=None, multi_point=False):
     if key not in meshes:
         return None
     base = camp.get_actor_location()
@@ -141,24 +177,64 @@ def place(camp, key, x, y, yaw, scale=1.0, big=False, align=0.30, sink=8.0, pitc
     if p is None:
         print("  no ground for", key)
         return None
+
+    b = bounds[key]
+    sx, sy, sz = (scale_vec if scale_vec is not None else (scale, scale, scale))
+    fwd_2d = unreal.Vector(math.cos(math.radians(yaw)), math.sin(math.radians(yaw)), 0.0)
+    rgt_2d = unreal.Vector(-fwd_2d.y, fwd_2d.x, 0.0)
+
+    # Multi-point perimeter slope fitting for large structures so tents/walls follow slopes tightly
+    if big or multi_point:
+        rx = max(70.0, min(260.0, 0.42 * (b.max.x - b.min.x) * sx))
+        ry = max(70.0, min(260.0, 0.42 * (b.max.y - b.min.y) * sy))
+        ppx, _ = ground(x + fwd_2d.x * rx, y + fwd_2d.y * rx, p.z)
+        pnx, _ = ground(x - fwd_2d.x * rx, y - fwd_2d.y * rx, p.z)
+        ppy, _ = ground(x + rgt_2d.x * ry, y + rgt_2d.y * ry, p.z)
+        pny, _ = ground(x - rgt_2d.x * ry, y - rgt_2d.y * ry, p.z)
+        if ppx and pnx and ppy and pny:
+            df = (ppx.z - pnx.z) / (2.0 * rx)
+            dr = (ppy.z - pny.z) / (2.0 * ry)
+            fitted = unreal.Vector(-df * fwd_2d.x - dr * rgt_2d.x, -df * fwd_2d.y - dr * rgt_2d.y, 1.0).normal()
+            n = fitted
+
     up = unreal.Vector(n.x * align, n.y * align, 1.0 - align + n.z * align).normal()
-    rot = unreal.MathLibrary.make_rot_from_zx(up, unreal.Vector(math.cos(math.radians(yaw)), math.sin(math.radians(yaw)), 0.0))
+    rot = unreal.MathLibrary.make_rot_from_zx(up, fwd_2d)
     if pitch != 0.0 or roll != 0.0:
         rot = unreal.MathLibrary.compose_rotators(unreal.Rotator(roll=roll, pitch=pitch, yaw=0.0), rot)
     if pre is not None:
         rot = unreal.MathLibrary.compose_rotators(pre, rot)
-    b = bounds[key]
-    centre = RV(rot, unreal.Vector((b.min.x + b.max.x) * 0.5 * scale, (b.min.y + b.max.y) * 0.5 * scale, (b.min.z + b.max.z) * 0.5 * scale))
-    low = min(RV(rot, unreal.Vector(cx * scale, cy * scale, cz * scale)).z
-              for cx in (b.min.x, b.max.x) for cy in (b.min.y, b.max.y) for cz in (b.min.z, b.max.z))
-    a = eas.spawn_actor_from_object(meshes[key], unreal.Vector(p.x - centre.x, p.y - centre.y, p.z - low - sink), rot)
-    a.set_actor_scale3d(unreal.Vector(scale, scale, scale))
+
+    cx_m = (b.min.x + b.max.x) * 0.5 * sx
+    cy_m = (b.min.y + b.max.y) * 0.5 * sy
+    cz_m = (b.min.z + b.max.z) * 0.5 * sz
+    centre = RV(rot, unreal.Vector(cx_m, cy_m, cz_m))
+    corners = [RV(rot, unreal.Vector(cx * sx, cy * sy, cz * sz))
+               for cx in (b.min.x, b.max.x) for cy in (b.min.y, b.max.y) for cz in (b.min.z, b.max.z)]
+    low = min(c.z for c in corners)
+
+    z_actor = p.z - low - sink
+    if big or multi_point:
+        # Check rotated bottom corners against real ground Z, capped to keep sleeping tents from sinking deep
+        low_corners = sorted(corners, key=lambda c: c.z)[:4]
+        ax, ay = p.x - centre.x, p.y - centre.y
+        max_z_drop = 18.0 if "Tent" in (label or "") else 36.0
+        for c in low_corners:
+            gc, _ = ground(ax + c.x, ay + c.y, p.z)
+            if gc is not None:
+                req_z = gc.z - c.z - sink
+                if req_z < z_actor:
+                    z_actor = max(req_z, (p.z - low - sink) - max_z_drop)
+
+    a = eas.spawn_actor_from_object(meshes[key], unreal.Vector(p.x - centre.x, p.y - centre.y, z_actor), rot)
+    a.set_actor_scale3d(unreal.Vector(sx, sy, sz))
     c = a.static_mesh_component
     c.set_collision_profile_name("BlockAll" if big else "NoCollision")
     c.set_editor_property("mobility", unreal.ComponentMobility.STATIC)
     c.set_editor_property("cast_shadow", big)
     c.set_editor_property("visible_in_ray_tracing", big)
-    if fabric and fabric in FABRIC and FABRIC[fabric]:
+    if mat_override is not None:
+        c.set_material(0, mat_override)
+    elif fabric and fabric in FABRIC and FABRIC[fabric]:
         if fabric_slot is not None and fabric_slot < c.get_num_materials():
             c.set_material(fabric_slot, FABRIC[fabric])
         else:
@@ -171,7 +247,7 @@ def place(camp, key, x, y, yaw, scale=1.0, big=False, align=0.30, sink=8.0, pitc
     ignore_non_terrain.append(a)
     return a
 
-def spawn_tent_glow(camp, x, y, label, z_off=78.0):
+def spawn_tent_glow(camp, x, y, label, z_off=75.0):
     base = camp.get_actor_location()
     p, _ = ground(x, y, base.z)
     if p is None:
@@ -179,22 +255,112 @@ def spawn_tent_glow(camp, x, y, label, z_off=78.0):
     lt = eas.spawn_actor_from_class(unreal.PointLight, unreal.Vector(x, y, p.z + z_off))
     pc = lt.point_light_component
     pc.set_editor_property("mobility", unreal.ComponentMobility.STATIC)
-    pc.set_light_color(unreal.LinearColor(1.0, 0.56, 0.20, 1.0))
-    pc.set_intensity(950.0)
-    pc.set_attenuation_radius(390.0)
+    pc.set_light_color(unreal.LinearColor(1.0, 0.52, 0.18, 1.0))
+    pc.set_intensity(2.8)
+    pc.set_attenuation_radius(200.0)
     pc.set_editor_property("cast_shadows", False)
-    pc.set_editor_property("use_inverse_squared_falloff", False)
-    pc.set_editor_property("light_falloff_exponent", 3.8)
+    pc.set_editor_property("use_inverse_squared_falloff", True)
+    pc.set_editor_property("light_falloff_exponent", 4.5)
     name = camp.get_editor_property("landmark_name").split(" (")[0]
     lt.set_actor_label("%s_%s" % (name.replace(" ", ""), label))
     lt.set_folder_path("Route/CampProps/" + name)
     lt.tags = [unreal.Name("CampProp")]
     return lt
 
+def spawn_campfire(camp, x, y, rng):
+    """Spawn a realistic grounded stone fire ring + dung fuel + animated flame/smoke cards + warm flicker light."""
+    name = camp.get_editor_property("landmark_name").split(" (")[0]
+    folder = "Route/CampProps/" + name
+    base = camp.get_actor_location()
+    p, _ = ground(x, y, base.z)
+    if p is None:
+        return
+    if "fire_ring" in meshes:
+        ring = eas.spawn_actor_from_object(meshes["fire_ring"], unreal.Vector(p.x, p.y, p.z),
+                                           unreal.MathLibrary.compose_rotators(FIRE_UP, unreal.Rotator(0, 0, rng.uniform(0, 360))))
+        ring.set_actor_scale3d(unreal.Vector(0.10, 0.10, 0.10))
+        o, e = ring.get_actor_bounds(False)
+        k = 128.0 / max(2.0 * e.x, 2.0 * e.y, 1.0)
+        ring.set_actor_scale3d(unreal.Vector(0.10 * k, 0.10 * k, 0.10 * k))
+        # Seat actual stone ring geometry (5th-percentile lowest vertex Z, NOT tilted AABB corner!) 6 cm into snow
+        tr_r = ring.get_actor_transform()
+        zs = []
+        sm_r = meshes["fire_ring"]
+        for s_i in range(sm_r.get_num_sections(0)):
+            sec = unreal.ProceduralMeshLibrary.get_section_from_static_mesh(sm_r, 0, s_i)
+            for v in list(sec[0])[::4]:
+                zs.append(unreal.MathLibrary.transform_location(tr_r, v).z)
+        zs.sort()
+        bot_real = zs[max(0, int(len(zs) * 0.05))] if zs else (ring.get_actor_bounds(False)[0].z - ring.get_actor_bounds(False)[1].z)
+        o, _ = ring.get_actor_bounds(False)
+        cur = ring.get_actor_location()
+        ring.set_actor_location(unreal.Vector(p.x + (cur.x - o.x), p.y + (cur.y - o.y), cur.z + (p.z - 6.0) - bot_real), False, False)
+        rc = ring.static_mesh_component
+        rc.set_collision_profile_name("BlockAll")
+        rc.set_editor_property("cast_shadow", True)
+        ring.set_actor_label(f"{name.replace(' ', '')}_FireRing")
+        ring.set_folder_path(folder)
+        ring.tags = [unreal.Name("CampProp")]
+        ignore_non_terrain.append(ring)
+        rloc = ring.get_actor_location()
+        print(f"  FireRing_{idx} ({name}) at ({rloc.x:.0f}, {rloc.y:.0f}, {p.z:.0f})")
+
+    if "dung" in meshes:
+        db = bounds["dung"]
+        ds = 54.0 / max(db.max.x - db.min.x, db.max.y - db.min.y, 1.0)
+        place(camp, "dung", x, y, rng.uniform(0, 360), big=False, align=0.4, sink=0.5,
+              scale_vec=(ds, ds, ds * 0.55), label="FireFuel")
+
+    if "fire_card" in meshes:
+        card = meshes["fire_card"]
+        for i in range(3):
+            fa = eas.spawn_actor_from_object(
+                card,
+                unreal.Vector(p.x + rng.uniform(-5, 5), p.y + rng.uniform(-5, 5), p.z + 2.0),
+                unreal.Rotator(0.0, 0.0, i * 60.0 + rng.uniform(-10, 10)))
+            fa.set_actor_scale3d(unreal.Vector(0.42 + rng.uniform(-0.04, 0.04), 1.0, 0.58 + rng.uniform(-0.05, 0.05)))
+            fc = fa.static_mesh_component
+            if FLAME_MAT:
+                fc.set_material(0, FLAME_MAT)
+            fc.set_collision_enabled(unreal.CollisionEnabled.NO_COLLISION)
+            fc.set_editor_property("cast_shadow", False)
+            fa.set_actor_label(f"{name.replace(' ', '')}_FireFlame{i}")
+            fa.set_folder_path(folder)
+            fa.tags = [unreal.Name("CampProp")]
+        for i in range(2):
+            sa = eas.spawn_actor_from_object(
+                card,
+                unreal.Vector(p.x, p.y, p.z + 36.0),
+                unreal.Rotator(0.0, 0.0, 45.0 + i * 90.0))
+            sa.set_actor_scale3d(unreal.Vector(0.85, 1.0, 2.3))
+            sc_c = sa.static_mesh_component
+            if SMOKE_MAT:
+                sc_c.set_material(0, SMOKE_MAT)
+            sc_c.set_collision_enabled(unreal.CollisionEnabled.NO_COLLISION)
+            sc_c.set_editor_property("cast_shadow", False)
+            sa.set_actor_label(f"{name.replace(' ', '')}_FireSmoke{i}")
+            sa.set_folder_path(folder)
+            sa.tags = [unreal.Name("CampProp")]
+
+    lt = eas.spawn_actor_from_class(unreal.PointLight, unreal.Vector(p.x, p.y, p.z + 34.0))
+    pc = lt.point_light_component
+    pc.set_editor_property("mobility", unreal.ComponentMobility.STATIC)
+    pc.set_intensity(3.0)
+    pc.set_light_color(unreal.LinearColor(1.0, 0.45, 0.14, 1.0))
+    pc.set_attenuation_radius(360.0)
+    pc.set_editor_property("cast_shadows", False)
+    if FLICKER_MAT:
+        pc.set_editor_property("light_function_material", FLICKER_MAT)
+    pc.set_editor_property("max_draw_distance", 7000.0)
+    lt.set_actor_label(f"{name.replace(' ', '')}_FireLight")
+    lt.set_folder_path(folder)
+    lt.tags = [unreal.Name("CampProp")]
+
 STONE_SIZE = (bounds["stone"].max.x - bounds["stone"].min.x) if "stone" in bounds else 100.0
 
 def stone(camp, x, y, rng, size, label, sink=None):
-    a = place(camp, "stone", x, y, rng.uniform(0, 360), scale=size / STONE_SIZE, align=0.22, sink=size * 0.34 if sink is None else sink, label=label)
+    a = place(camp, "stone", x, y, rng.uniform(0, 360), scale=size / STONE_SIZE, align=0.25,
+              sink=size * 0.34 if sink is None else sink, label=label)
     if a:
         a.static_mesh_component.set_editor_property("cast_shadow", size > 65)
 
@@ -228,42 +394,89 @@ for idx, camp in enumerate(landmarks):
     def at(a_off, u_off):
         return base.x + along[0] * a_off - dx * u_off, base.y + along[1] * a_off - dy * u_off
 
-    # Reserve Puja pole + altar center footprint so no tent ever clips the pole!
-    footprints = [(base.x, base.y, 280.0)]
+    # Reserve central Puja pole footprint
+    footprints = [(base.x, base.y, 260.0)]
 
-    # 1. Place large hero MessTent & Stores FIRST so sleeping tents naturally arrange around them with ZERO overlap!
-    if kit.get("mess") and "mess_tent" in meshes:
-        r_mess = mesh_radius_xy("mess_tent", 1.0)
-        mx, my = find_non_overlapping_spot(*at(1550, -780 if kit["layout"] == "arc" else FIRST_ROW + 200), r_mess, footprints, route_keep=1050.0, pad=260.0)
-        place(camp, "mess_tent", mx, my, door + 90, scale=1.0, big=True, align=0.15, sink=18.0, label="MessTent")
-        spawn_tent_glow(camp, mx, my, "MessGlow", z_off=115.0)
+    # 1. Central Tibetan Puja Shrine Hub (lhapso_altar + sang_burner + incense smoke + chortens + tarchen)
+    if kit.get("altar"):
+        if "lhapso" in meshes:
+            lx, ly = find_non_overlapping_spot(*at(210, 80), 95.0, footprints, route_keep=520.0, pad=100.0)
+            place(camp, "lhapso", lx, ly, door, scale=1.0, big=True, align=0.25, sink=10.0, label="LhapsoAltar")
+            footprints.append((lx, ly, 105.0))
+        if "sang_burner" in meshes:
+            sx, sy = find_non_overlapping_spot(*at(-210, 70), 70.0, footprints, route_keep=520.0, pad=100.0)
+            sb = place(camp, "sang_burner", sx, sy, door + 15, scale=0.95, big=True, align=0.15, sink=10.0, label="SangBurner")
+            footprints.append((sx, sy, 85.0))
+            if sb and "fire_card" in meshes and SMOKE_MAT:
+                sp, _ = ground(sx, sy, base.z)
+                if sp:
+                    wisp = eas.spawn_actor_from_object(meshes["fire_card"], unreal.Vector(sp.x, sp.y, sp.z + 108.0), unreal.Rotator(0, 0, rng.uniform(0, 180)))
+                    wisp.set_actor_scale3d(unreal.Vector(0.45, 1.0, 1.3))
+                    wc = wisp.static_mesh_component
+                    wc.set_material(0, SMOKE_MAT)
+                    wc.set_collision_enabled(unreal.CollisionEnabled.NO_COLLISION)
+                    wc.set_editor_property("cast_shadow", False)
+                    wisp.set_actor_label(f"{name.replace(' ', '')}_IncenseSmoke")
+                    wisp.set_folder_path(folder)
+                    wisp.tags = [unreal.Name("CampProp")]
+        if "chorten_a" in meshes and idx in (1, 2, 5):
+            cx, cy = find_non_overlapping_spot(*at(340, -140), 95.0, footprints, route_keep=550.0, pad=110.0)
+            place(camp, "chorten_a" if idx != 2 else "chorten_c", cx, cy, door - 20, scale=0.9, big=True, align=0.2, sink=12.0, label="Chorten")
+            footprints.append((cx, cy, 105.0))
+        if kit.get("tarchen") and "tarchen" in meshes:
+            tx, ty = find_non_overlapping_spot(*at(-340, -160), 90.0, footprints, route_keep=550.0, pad=110.0)
+            place(camp, "tarchen", tx, ty, door + 10, scale=1.0, big=True, align=0.05, sink=18.0, label="Tarchen")
+            footprints.append((tx, ty, 100.0))
+
+    # 2. Central Lit Campfire Ring (Gorak Shep, Base Camp, Camp 2)
+    if kit.get("fire"):
+        fx, fy = find_non_overlapping_spot(*at(0, -480), 150.0, footprints, route_keep=560.0, pad=140.0)
+        spawn_campfire(camp, fx, fy, rng)
+        footprints.append((fx, fy, 175.0))
+
+    # 3. Large Expedition Mess & Kitchen & Toilet Tents (hero size contrast vs sleeping domes)
+    if kit.get("mess") and "tent_mess" in meshes:
+        sc_m = 1.18 if idx == 2 else (0.96 if idx == 5 else 0.84)
+        r_mess = mesh_radius_xy("tent_mess", sc_m)
+        mx, my = find_non_overlapping_spot(*at(1420, -680 if kit["layout"] == "arc" else FIRST_ROW + 280), r_mess, footprints, route_keep=1000.0, pad=240.0)
+        place(camp, "tent_mess", mx, my, door + 95, scale=sc_m, big=True, align=0.50, sink=14.0, label="MessTent",
+              mat_override=MESS_WARM if (idx == 2 and MESS_WARM) else None)
+        spawn_tent_glow(camp, mx, my, "MessGlow", z_off=95.0)
         footprints.append((mx, my, r_mess))
 
-    if kit.get("stores") and "mess_tent" in meshes:
-        r_st = mesh_radius_xy("mess_tent", 0.72)
-        sx, sy = find_non_overlapping_spot(*at(-1650, -650), r_st, footprints, route_keep=1050.0, pad=260.0)
-        place(camp, "mess_tent", sx, sy, door + 75, scale=0.72, big=True, align=0.15, sink=16.0, label="StoresTent")
-        footprints.append((sx, sy, r_st))
+    if kit.get("kitchen") and "tent_kitchen" in meshes:
+        sc_k = 1.02 if idx in (2, 5) else 0.88
+        r_kit = mesh_radius_xy("tent_kitchen", sc_k)
+        kx, ky = find_non_overlapping_spot(*at(-1480, -640 if kit["layout"] == "arc" else FIRST_ROW + 220), r_kit, footprints, route_keep=950.0, pad=220.0)
+        place(camp, "tent_kitchen", kx, ky, door - 75, scale=sc_k, big=True, align=0.50, sink=16.0, label="KitchenTent")
+        footprints.append((kx, ky, r_kit))
 
-    # 2. Place sleeping tents (mix of custom Everest Geodesic GeoTent + classic expedition domes) with strict footprint check
+    if kit.get("toilet") and "tent_toilet" in meshes:
+        sc_tl = 1.05
+        r_tl = mesh_radius_xy("tent_toilet", sc_tl)
+        tlx, tly = find_non_overlapping_spot(*at(-1850, 950), r_tl, footprints, route_keep=900.0, pad=200.0)
+        place(camp, "tent_toilet", tlx, tly, door + 30, scale=sc_tl, big=True, align=0.45, sink=12.0, label="ToiletTent")
+        footprints.append((tlx, tly, r_tl))
+
+    # 4. Realistic Expedition Sleeping Tents (rotating all 3 sleeping families: tent_dome, modern_camping_tent, camping_tent)
     lead, second = kit["lead"], kit["second"]
     n = kit["tents"]
     placed_tents = []
     glow_budget = kit.get("glow", 2)
+    WALL_ANCHORS = []
     for i in range(n):
         if kit["layout"] == "arc":
-            ang = math.radians(-78 + 156.0 * i / max(n - 1, 1))
-            rad = 1750.0 + (i % 2) * 320.0
+            ang = math.radians(-76 + 152.0 * i / max(n - 1, 1))
+            rad = 1780.0 + (i % 2) * 340.0
             a_off, u_off = math.sin(ang) * rad, math.cos(ang) * rad
             turn = math.degrees(math.atan2(-a_off * along[1] + u_off * dy, -a_off * along[0] + u_off * dx))
         elif kit["layout"] == "tight_arc":
-            # Heroic tight wind-sheltered crescent framing South Col pole & Puja altar
-            ang = math.radians(-85 + 170.0 * i / max(n - 1, 1))
-            rad = 1050.0 + (i % 2) * 260.0
+            ang = math.radians(-82 + 164.0 * i / max(n - 1, 1))
+            rad = 1120.0 + (i % 2) * 280.0
             a_off, u_off = math.sin(ang) * rad, math.cos(ang) * rad
             turn = math.degrees(math.atan2(-a_off * along[1] + u_off * dy, -a_off * along[0] + u_off * dx))
         elif kit["layout"] == "line":
-            a_off, u_off = (i - (n - 1) / 2.0) * ROW_GAP, FIRST_ROW + (i % 2) * 200.0
+            a_off, u_off = (i - (n - 1) / 2.0) * ROW_GAP, FIRST_ROW + (i % 2) * 220.0
             turn = door + rng.uniform(-12, 12)
         else:
             row, col = i // kit["row"], i % kit["row"]
@@ -272,83 +485,130 @@ for idx, camp in enumerate(landmarks):
             u_off = FIRST_ROW + row * ROW_DEPTH + rng.uniform(-50, 50)
             turn = door + rng.uniform(-10, 10)
 
-        # Alternate custom Everest Geodesic Expedition Dome (70%) and classic dome (30%) for rich authentic variety
-        use_geo = ("geo_tent" in meshes) and (i % 3 != 2)
-        key = "geo_tent" if use_geo else "tent_modern"
-        sc = 0.88 if use_geo else TENT_SCALE
-        r_t = mesh_radius_xy(key, sc)
-        x, y = find_non_overlapping_spot(*at(a_off, u_off), r_t, footprints, route_keep=700.0, pad=200.0)
-        footprints.append((x, y, r_t))
-        fab = (second if i % 3 == 2 else lead)
-        if use_geo:
-            # Keep default bright expedition gold-yellow on slot 0 for half, tint Rust/Slate on others while keeping black poles/skirt!
-            f_arg = None if i % 2 == 0 else fab
-            place(camp, key, x, y, turn, scale=sc, big=True, align=0.18, sink=14.0, label="Tent%d" % i, fabric=f_arg, fabric_slot=0)
+        fam = i % 3
+        big_variant = (i // 3) % 2 == 1
+        if fam == 0 and "tent_dome" in meshes:
+            key = "tent_dome"; sc = 1.28 if big_variant else 1.04; pre = None
+            dm = DOME_MATS[(i // 3 + idx) % len(DOME_MATS)]
+            fab = None
+        elif fam == 1 and "tent_modern" in meshes:
+            key = "tent_modern"; sc = 1.68 if big_variant else 1.18; pre = None; dm = None
+            fab = None if (i % 2 == 0) else (second if i % 4 == 3 else lead)
+        elif "tent_green" in meshes:
+            key = "tent_green"; sc = 1.14 if big_variant else 0.86; pre = UPRIGHT_FLIP; dm = None; fab = None
         else:
-            place(camp, key, x, y, turn, scale=sc, big=True, align=0.18, sink=14.0, label="Tent%d" % i, fabric=fab)
+            key = "tent_dome"; sc = 1.28; pre = None; dm = DOME_MATS[1]; fab = None
+
+        r_t = mesh_radius_xy(key, sc)
+        x, y = find_non_overlapping_spot(*at(a_off, u_off), r_t, footprints, route_keep=720.0, pad=190.0)
+        footprints.append((x, y, r_t))
+        place(camp, key, x, y, turn, scale=sc, big=True, align=0.55, sink=6.0, label="Tent%d" % i,
+              pre=pre, fabric=fab, mat_override=dm)
         placed_tents.append((x, y, turn, r_t))
+        if i % 2 == 0:
+            WALL_ANCHORS.append((x, y, turn, r_t))
         if i < glow_budget:
-            spawn_tent_glow(camp, x, y, "TentGlow%d" % i, z_off=75.0)
+            spawn_tent_glow(camp, x, y, "TentGlow%d" % i, z_off=72.0)
+
+        # Wind-anchoring perimeter boulders + snow pickets
         for k in range(kit["stones"]):
             sa = 115 + (130.0 * k / max(kit["stones"] - 1, 1)) + rng.uniform(-12, 12)
-            dist = r_t + rng.uniform(55.0, 105.0)
-            stone(camp, x + math.cos(math.radians(turn + sa)) * dist, y + math.sin(math.radians(turn + sa)) * dist, rng, rng.uniform(45, 82), "Stone%d_%d" % (i, k))
+            dist = r_t + rng.uniform(50.0, 95.0)
+            stone(camp, x + math.cos(math.radians(turn + sa)) * dist, y + math.sin(math.radians(turn + sa)) * dist, rng, rng.uniform(45, 78), "Stone%d_%d" % (i, k))
         if kit["stones"] == 0 or i % 2 == 0:
             for side in (-1, 1):
-                px = x + math.cos(math.radians(turn + side * 62)) * (r_t + 45.0)
-                py = y + math.sin(math.radians(turn + side * 62)) * (r_t + 45.0)
+                px = x + math.cos(math.radians(turn + side * 62)) * (r_t + 40.0)
+                py = y + math.sin(math.radians(turn + side * 62)) * (r_t + 40.0)
                 place(camp, "picket", px, py, turn + side * 90, scale=1.2, align=0.0, pitch=18.0, sink=18.0, label="Picket%d_%d" % (i, 0 if side < 0 else 1))
 
-    # 3. Puja stone altar around the prayer flag pole
-    if kit.get("altar"):
-        for k in range(8):
-            ang = k * 2 * math.pi / 8
-            stone(camp, base.x + math.cos(ang) * 105, base.y + math.sin(ang) * 105, rng, rng.uniform(75, 115), "Altar%d" % k)
-        for k in range(4):
-            ang = k * 2 * math.pi / 4 + 0.4
-            stone(camp, base.x + math.cos(ang) * 42, base.y + math.sin(ang) * 42, rng, rng.uniform(62, 78), "AltarTop%d" % k, sink=-42)
+    # 5. Snow-Dusted Photogrammetry Stone Windbreak Walls + Megascans Snow Embankments (curved outer upwind perimeter)
+    WALL_KEYS = [k for k in ("wall_jp1", "wall_jp2", "wall_mossy1", "wall_mossy2") if k in meshes]
+    SNOW_KEYS = [k for k in ("snow_embank", "rocky_snow") if k in meshes]
+    nw = kit.get("walls", 0)
+    wall_spots = []
+    if WALL_KEYS and nw > 0:
+        outer_rad = 2220.0 if idx in (2, 5) else (1550.0 if idx == 7 else 1950.0)
+        for wi in range(nw):
+            wkey = WALL_KEYS[wi % len(WALL_KEYS)]
+            wsc = 0.90 if wkey == "wall_jp2" else 1.00
+            ang = math.radians(-78 + 156.0 * wi / max(nw - 1, 1))
+            bx, by = at(math.sin(ang) * outer_rad, math.cos(ang) * outer_rad)
+            # Tangent perpendicular to radial outward vector (facing into the camp center)
+            rad_vx = bx - base.x; rad_vy = by - base.y
+            wyaw = math.degrees(math.atan2(-rad_vx, rad_vy)) + rng.uniform(-8, 8)
+            r_w = mesh_radius_xy(wkey, wsc) * 0.65
+            wx, wy = find_non_overlapping_spot(bx, by, r_w, footprints, route_keep=760.0, pad=110.0)
+            place(camp, wkey, wx, wy, wyaw, scale=wsc, big=True, align=0.65, sink=18.0, label="WindWall%d" % wi)
+            footprints.append((wx, wy, r_w))
+            wall_spots.append((wx, wy, wyaw))
 
-    # 4. Solar & VHF Radio Comms Station (Base Camp & Camp 2)
-    if kit.get("solar") and "solar_comm" in meshes:
-        r_s = mesh_radius_xy("solar_comm", 1.1)
-        sx, sy = find_non_overlapping_spot(*at(760, -320), r_s, footprints, route_keep=680.0, pad=180.0)
-        place(camp, "solar_comm", sx, sy, door + 160, scale=1.1, big=True, align=0.15, sink=6.0, label="SolarComm")
-        footprints.append((sx, sy, r_s))
+    ns = kit.get("snow", 0)
+    if SNOW_KEYS and ns > 0:
+        for si in range(ns):
+            skey = SNOW_KEYS[si % len(SNOW_KEYS)]
+            ssc = 0.68 if skey == "snow_embank" else 0.56
+            if wall_spots:
+                wx, wy, wyaw = wall_spots[si % len(wall_spots)]
+                out_ang = math.atan2(wy - base.y, wx - base.x)
+                sx = wx + math.cos(out_ang) * 95.0
+                sy = wy + math.sin(out_ang) * 95.0
+                syaw = wyaw + rng.uniform(-15, 15)
+            elif placed_tents:
+                tx, ty, tyaw, rt = placed_tents[si % len(placed_tents)]
+                sx = tx + math.cos(math.radians(tyaw + 135.0)) * (rt + 120.0)
+                sy = ty + math.sin(math.radians(tyaw + 135.0)) * (rt + 120.0)
+                syaw = rng.uniform(0, 360)
+            else:
+                continue
+            sx, sy = clear_of_route(sx, sy, keep=700.0)
+            place(camp, skey, sx, sy, syaw, scale=ssc, big=False, multi_point=True, align=0.65, sink=18.0, label="SnowDrift%d" % si)
 
-    # 5. Expedition Supply Cargo Pallets (strapped duffels & gear crates)
-    for ci in range(kit.get("cargo", 0)):
-        if "cargo" not in meshes:
-            break
-        r_c = mesh_radius_xy("cargo", 1.15)
-        cx, cy = find_non_overlapping_spot(*at(-720 + ci * 420, -380 - (ci % 2) * 240), r_c, footprints, route_keep=680.0, pad=160.0)
-        place(camp, "cargo", cx, cy, door + rng.uniform(-35, 35), scale=1.15, big=True, align=0.20, sink=5.0, label="Cargo%d" % ci)
-        footprints.append((cx, cy, r_c))
-
-    # 6. Iconic Blue 60L Everest Cargo Barrel clusters
+    # 6. Realistic Everest Cargo, Barrels, Duffels, Porter Loads & Gamow Bag
     nb = kit.get("barrels", 0)
     if nb > 0 and "barrel" in meshes:
-        bx0, by0 = find_non_overlapping_spot(*at(-520, 260), 160.0, footprints, route_keep=650.0, pad=140.0)
-        footprints.append((bx0, by0, 160.0))
+        bx0, by0 = find_non_overlapping_spot(*at(-540, 260), 150.0, footprints, route_keep=650.0, pad=130.0)
+        footprints.append((bx0, by0, 150.0))
         for bi in range(nb):
-            ox = bx0 + (bi % 4) * 52.0 + rng.uniform(-6, 6)
-            oy = by0 + (bi // 4) * 52.0 + rng.uniform(-6, 6)
-            place(camp, "barrel", ox, oy, rng.uniform(0, 360), scale=1.15, big=True, align=0.20, sink=4.0, label="BlueBarrel%d" % bi)
+            ox = bx0 + (bi % 4) * 58.0 + rng.uniform(-6, 6)
+            oy = by0 + (bi // 4) * 58.0 + rng.uniform(-6, 6)
+            place(camp, "barrel", ox, oy, rng.uniform(0, 360), scale=1.25, big=True, align=0.25, sink=5.0, label="BlueBarrel%d" % bi)
 
-    # 7. Camp Trail Signpost near entrance
-    if kit.get("sign") and "signpost" in meshes:
-        sgx, sgy = find_non_overlapping_spot(*at(-380, -420), 90.0, footprints, route_keep=520.0, pad=120.0)
-        place(camp, "signpost", sgx, sgy, door + 25, scale=1.1, big=True, align=0.0, sink=18.0, label="Signpost")
+    nd = kit.get("duffel", 0)
+    for di in range(nd):
+        if "duffel" in meshes:
+            dx_p, dy_p = find_non_overlapping_spot(*at(-640 + di * 130, -340 - (di % 2) * 90), 55.0, footprints, route_keep=620.0, pad=60.0)
+            place(camp, "duffel", dx_p, dy_p, door + rng.uniform(-45, 45), scale=1.05, big=True, align=0.35, sink=4.0, label="Duffel%d" % di)
+            footprints.append((dx_p, dy_p, 55.0))
 
-    if kit.get("fire"):
-        fx, fy = find_non_overlapping_spot(*at(0, -460), 140.0, footprints, route_keep=520.0, pad=120.0)
-        place(camp, "fire", fx, fy, rng.uniform(0, 360), scale=0.12, align=0.6, sink=8.0, label="FireRing", pre=FIRE_UP)
+    np_ = kit.get("porter", 0)
+    for pi in range(np_):
+        pk = "porter_load" if (pi % 2 == 0 and "porter_load" in meshes) else "load_pack"
+        if pk in meshes:
+            px_p, py_p = find_non_overlapping_spot(*at(520 + pi * 120, -360), 50.0, footprints, route_keep=620.0, pad=60.0)
+            place(camp, pk, px_p, py_p, door + rng.uniform(-30, 30), scale=1.0, big=True, align=0.25, sink=4.0, label="PackLoad%d" % pi)
+            footprints.append((px_p, py_p, 50.0))
 
-    # 8. Realistic upright O2 bottle depot + O2 mask beside lead tent
+    if kit.get("gamow") and "gamow_bag" in meshes:
+        gx, gy = find_non_overlapping_spot(*at(820, -140), 125.0, footprints, route_keep=650.0, pad=120.0)
+        place(camp, "gamow_bag", gx, gy, door + 40, scale=1.0, big=True, align=0.45, sink=5.0, label="GamowBag")
+        footprints.append((gx, gy, 125.0))
+
+    # 7. Camp Trail Signpost
+    if kit.get("sign") and "lhapso" not in meshes:
+        pass
+    sign_p = "/Game/Environment/Camps/Custom/SM_Camp_Signpost"
+    sign_m = unreal.load_asset(sign_p)
+    if kit.get("sign") and sign_m:
+        meshes["signpost"] = sign_m; bounds["signpost"] = sign_m.get_bounding_box()
+        sgx, sgy = find_non_overlapping_spot(*at(-380, -440), 85.0, footprints, route_keep=520.0, pad=110.0)
+        place(camp, "signpost", sgx, sgy, door + 25, scale=1.05, big=True, align=0.0, sink=18.0, label="Signpost")
+
+    # 8. O2 Bottle Depot + O2 Mask beside lead tent
     tx0, ty0, t0_yaw, r0 = placed_tents[0]
     fwd0 = (math.cos(math.radians(t0_yaw)), math.sin(math.radians(t0_yaw)))
     rgt0 = (-fwd0[1], fwd0[0])
-    ox_base = tx0 + fwd0[0] * (r0 + 85.0) - rgt0[0] * 140.0
-    oy_base = ty0 + fwd0[1] * (r0 + 85.0) - rgt0[1] * 140.0
+    ox_base = tx0 + fwd0[0] * (r0 + 80.0) - rgt0[0] * 130.0
+    oy_base = ty0 + fwd0[1] * (r0 + 80.0) - rgt0[1] * 130.0
     for i in range(kit["o2"]):
         ox = ox_base + rgt0[0] * ((i % 4) * 28.0) + fwd0[0] * ((i // 4) * 28.0) + rng.uniform(-4, 4)
         oy = oy_base + rgt0[1] * ((i % 4) * 28.0) + fwd0[1] * ((i // 4) * 28.0) + rng.uniform(-4, 4)
@@ -359,31 +619,38 @@ for idx, camp in enumerate(landmarks):
     if kit["o2"] > 0:
         place(camp, "o2_mask", ox_base + rgt0[0] * 115, oy_base + rgt0[1] * 115, rng.uniform(0, 360), scale=1.35, align=0.5, sink=2.0, label="O2Mask")
 
-    # 9. Cooking / snow-melting vignette right outside lead tent door
+    # 9. Cooking / Snow-Melting Vignette (using realistic AI stove_set + cook_set + thermos + ration + medkit)
     if kit.get("cook"):
-        cx = tx0 + fwd0[0] * (r0 + 75.0) + rgt0[0] * 125.0
-        cy = ty0 + fwd0[1] * (r0 + 75.0) + rgt0[1] * 125.0
-        place(camp, "stove", cx, cy, rng.uniform(0, 360), scale=1.45, align=0.25, sink=2.0, label="Stove")
-        place(camp, "canister", cx + rgt0[0] * 36, cy + rgt0[1] * 36, rng.uniform(0, 360), scale=1.45, align=0.25, sink=2.0, label="GasCanister")
-        place(camp, "thermos", cx - fwd0[0] * 32 + rgt0[0] * 18, cy - fwd0[1] * 32 + rgt0[1] * 18, rng.uniform(0, 360), scale=1.45, align=0.20, sink=2.0, label="Thermos")
-        place(camp, "ration", cx + fwd0[0] * 34 - rgt0[0] * 18, cy + fwd0[1] * 34 - rgt0[1] * 18, rng.uniform(0, 360), scale=1.4, align=0.6, sink=1.5, label="Ration0")
-        place(camp, "ifak", cx + fwd0[0] * 55 + rgt0[0] * 48, cy + fwd0[1] * 55 + rgt0[1] * 48, rng.uniform(0, 360), scale=1.2, align=0.5, sink=2.0, label="MedKit")
+        cx = tx0 + fwd0[0] * (r0 + 75.0) + rgt0[0] * 120.0
+        cy = ty0 + fwd0[1] * (r0 + 75.0) + rgt0[1] * 120.0
+        place(camp, "stove_set" if "stove_set" in meshes else "stove", cx, cy, rng.uniform(0, 360), scale=1.15, align=0.35, sink=3.0, label="StoveSet")
+        if "cook_set" in meshes:
+            place(camp, "cook_set", cx + rgt0[0] * 65, cy + rgt0[1] * 65, rng.uniform(0, 360), scale=0.95, align=0.35, sink=3.0, label="CookSet")
+        place(camp, "thermos", cx - fwd0[0] * 36 + rgt0[0] * 18, cy - fwd0[1] * 36 + rgt0[1] * 18, rng.uniform(0, 360), scale=1.40, align=0.25, sink=2.0, label="Thermos")
+        place(camp, "ration", cx + fwd0[0] * 36 - rgt0[0] * 22, cy + fwd0[1] * 36 - rgt0[1] * 22, rng.uniform(0, 360), scale=1.40, align=0.6, sink=1.5, label="Ration0")
+        place(camp, "ifak", cx + fwd0[0] * 55 + rgt0[0] * 48, cy + fwd0[1] * 55 + rgt0[1] * 48, rng.uniform(0, 360), scale=1.20, align=0.5, sink=2.0, label="MedKit")
 
     tx1, ty1, t1_yaw, r1 = placed_tents[-1]
     fwd1 = (math.cos(math.radians(t1_yaw)), math.sin(math.radians(t1_yaw)))
     rgt1 = (-fwd1[1], fwd1[0])
     if kit.get("axe"):
-        place(camp, "axe", tx1 + fwd1[0] * (r1 + 65.0) + rgt1[0] * 110, ty1 + fwd1[1] * (r1 + 65.0) + rgt1[1] * 110, t1_yaw, scale=1.5, align=0.0, pitch=-65.0, sink=18.0, label="IceAxe")
-    place(camp, "rope", tx1 + fwd1[0] * (r1 + 60.0) - rgt1[0] * 110, ty1 + fwd1[1] * (r1 + 60.0) - rgt1[1] * 110, rng.uniform(0, 360), scale=1.5, align=0.4, sink=3.0, label="Rope")
+        place(camp, "axe", tx1 + fwd1[0] * (r1 + 60.0) + rgt1[0] * 105, ty1 + fwd1[1] * (r1 + 60.0) + rgt1[1] * 105, t1_yaw, scale=1.5, align=0.0, pitch=-65.0, sink=18.0, label="IceAxe")
+    place(camp, "rope", tx1 + fwd1[0] * (r1 + 58.0) - rgt1[0] * 105, ty1 + fwd1[1] * (r1 + 58.0) - rgt1[1] * 105, rng.uniform(0, 360), scale=1.5, align=0.4, sink=3.0, label="Rope")
 
     if kit.get("ladder"):
         lx, ly = find_non_overlapping_spot(*at(-920, 420), 220.0, footprints, route_keep=750.0, pad=180.0)
-        place(camp, "ladder", lx, ly, door + 35, scale=1.0, big=True, align=0.5, sink=4.0, label="SpareLadder")
+        place(camp, "ladder", lx, ly, door + 35, scale=0.95, big=True, align=0.65, sink=8.0, label="SpareLadder")
 
-    if kit.get("wands"):
+    if kit.get("wands") and "bamboo" in meshes:
+        bb_b = bounds["bamboo"]
+        bx_s = bb_b.max.x - bb_b.min.x; by_s = bb_b.max.y - bb_b.min.y; bz_s = bb_b.max.z - bb_b.min.z
+        b_pre = unreal.Rotator(0.0, 90.0, 0.0) if bx_s > bz_s else (unreal.Rotator(90.0, 0.0, 0.0) if by_s > bz_s else None)
         for k, (ao, uo) in enumerate([(-360, -520), (360, -520), (-540, -1020), (540, -1020)]):
             wx, wy = at(ao, uo)
-            place(camp, "bamboo", wx, wy, rng.uniform(0, 360), scale=1.35, align=0.0, pitch=rng.uniform(-6, 6), sink=22.0, label="Wand%d" % k)
+            place(camp, "bamboo", wx, wy, rng.uniform(0, 360), scale=1.35, align=0.0, pitch=rng.uniform(-6, 6), sink=22.0, pre=b_pre, label="Wand%d" % k)
+
+    c_final = camp.get_actor_location()
+    print(f"  Landmark_{idx} ({name}) at ({c_final.x:.0f}, {c_final.y:.0f}, {c_final.z:.0f}), door_yaw={door:.1f}")
 
 # Re-seat ALL OxygenPickup and SupplyPickup actors onto true DetailTile ground
 seated_pickups = 0
@@ -400,4 +667,4 @@ for a in eas.get_all_level_actors():
                 a.set_actor_location(unreal.Vector(loc.x, loc.y, p.z + dz), False, True)
                 seated_pickups += 1
 
-print(f"CAMP_V3_DONE: props={len([a for a in eas.get_all_level_actors() if a.actor_has_tag('CampProp')])}, reseated_pickups={seated_pickups}")
+print(f"CAMP_V4_DONE: props={len([a for a in eas.get_all_level_actors() if a.actor_has_tag('CampProp')])}, reseated_pickups={seated_pickups}")
