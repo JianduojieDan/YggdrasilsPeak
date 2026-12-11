@@ -87,8 +87,8 @@ namespace
 
 	TAutoConsoleVariable<int32> CVarShadowRefresh(
 		TEXT("ygg.Snow.ShadowRefresh"),
-		0,
-		TEXT("Off by default (2026-11-14: the blocky shadows the author saw were broken prayer flags, not the cache). 1 = keep the sun's cached shadow up to date over the trail (an invisible box steps across the trail area, one of 8x8 cells a frame); 0 = off (old pits' shadows linger as dark blocks)."));
+		1,
+		TEXT("1 = keep the sun's cached shadow up to date over the trail (even frames refresh player's 3.5m local cell, odd frames sweep 8x8 trail grid); 0 = off."));
 
 	// The in-game sound tour (snd) sets this so every step sounds like one surface wherever you walk.
 	TAutoConsoleVariable<int32> CVarStepSurface(
@@ -376,12 +376,19 @@ void USnowTrailComponent::RefreshTrailShadows()
 	{
 		return;
 	}
-	// 8 x 8 cells over the trail area (6.4 m each, 3.2 m on High footprints), one a frame: all of it every 64 frames.
+	// Alternate frames: even frames immediately invalidate the player's local 3.5m footprint zone (zero lag on fresh pits),
+	// odd frames sweep the 8x8 trail grid (6.4m cells) so lingering distant pit shadows clear cleanly.
 	constexpr int32 Cells = 8;
-	const int32 Cell = RefreshCell;
-	RefreshCell = (RefreshCell + 1) % (Cells * Cells);
-	const float Side = TrailAreaCm / float(Cells);
-	const FVector2D Centre = TrailCentre + FVector2D((float(Cell % Cells) + 0.5f) * Side, (float(Cell / Cells) + 0.5f) * Side) - FVector2D(TrailAreaCm * 0.5f);
+	const bool bLocalFrame = ((GFrameCounter % 2) == 0);
+	float Side = 350.f;
+	FVector2D Centre(GetOwner()->GetActorLocation());
+	if (!bLocalFrame)
+	{
+		const int32 Cell = RefreshCell;
+		RefreshCell = (RefreshCell + 1) % (Cells * Cells);
+		Side = TrailAreaCm / float(Cells);
+		Centre = TrailCentre + FVector2D((float(Cell % Cells) + 0.5f) * Side, (float(Cell / Cells) + 0.5f) * Side) - FVector2D(TrailAreaCm * 0.5f);
+	}
 
 	// The box only needs to span the snow surface in that cell (pits go 18 cm down, banks 7 cm up; the drawn surface
 	// can sit a little off the collision): the ground's height range from five traces, plus a margin.

@@ -89,12 +89,24 @@ for i, (dx, dy) in enumerate(((-900, 600), (-500, -900), (700, 900))):
     for slot in range(t.static_mesh_component.get_num_materials()):
         t.static_mesh_component.set_material(slot, fab)
 for i in range(4):
-    prop(f"O2_{i}", O2, cx + 200 + i * 45, cy + 120 + rng.uniform(-30, 30), rng.uniform(0, 360), 1.3, dz=-2.0, pitch=rng.choice((0, 80)))
-prop("IceAxe", AXE, cx - 150, cy + 220, rng.uniform(0, 360), 1.5, dz=-2.0, pitch=70)
-prop("Rope", ROPE, cx + 80, cy - 200, rng.uniform(0, 360), 1.8, dz=-2.0)
-for i in range(14):   # a low windbreak of stones round the cairn
+    prop(f"O2_{i}", O2, cx + 200 + i * 45, cy + 120 + rng.uniform(-30, 30), rng.uniform(0, 360), 1.3, dz=-2.0, pitch=rng.choice((0, 80)), five_pt=True)
+prop("IceAxe", AXE, cx - 150, cy + 220, rng.uniform(0, 360), 1.5, dz=-2.0, pitch=70, five_pt=True)
+prop("Rope", ROPE, cx + 80, cy - 200, rng.uniform(0, 360), 1.8, dz=-3.0, five_pt=True)
+STONES = [
+    unreal.load_asset(p) for p in (
+        "/Game/Fab/Stone_-_photogrammetry/stone_photogrammetry/StaticMeshes/stone_photogrammetry",
+        "/Game/Fab/Alaskan_Cliff_Rock_18_Free/alaskan_cliff_rock_18_free/StaticMeshes/alaskan_cliff_rock_18_free",
+        "/Game/Fab/Megascans/3D/Rocky_Snow_Pile_vcytca0fa/Raw/vcytca0fa_tier_0/StaticMeshes/vcytca0fa_tier_0",
+        "/Game/Fab/Megascans/3D/Huge_Nordic_Coastal_Cliff_venrdcgga/Medium/venrdcgga_tier_2/StaticMeshes/venrdcgga_tier_2",
+    )
+]
+for i in range(14):   # varied low windbreak stones seated cleanly via 5-pt minimum ground
     a = i / 14 * 2 * math.pi
-    prop(f"Stone{i}", STONE, cx + math.cos(a) * 420, cy + math.sin(a) * 420, rng.uniform(0, 360), rng.uniform(0.05, 0.08), dz=-4.0)
+    smesh = STONES[(i * 3 + 1) % len(STONES)] or STONE
+    bb_s = smesh.get_bounding_box()
+    tw = rng.uniform(48.0, 75.0) if i % 3 == 0 else rng.uniform(85.0, 138.0)
+    sc = tw / max(bb_s.max.x - bb_s.min.x, bb_s.max.y - bb_s.min.y, 1.0)
+    prop(f"Stone{i}", smesh, cx + math.cos(a) * 420, cy + math.sin(a) * 420, rng.uniform(0, 360), sc, dz=-12.0, five_pt=True)
 
 # ---- prayer flags strung from the trunk down to the snow all round the tree
 FLAG = unreal.load_asset("/Game/Environment/Landmarks/SM_PrayerFlag")
