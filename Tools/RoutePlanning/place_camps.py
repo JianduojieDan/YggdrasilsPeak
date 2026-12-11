@@ -324,6 +324,8 @@ def spawn_campfire(camp, x, y, rng):
                 fc.set_material(0, FLAME_MAT)
             fc.set_collision_enabled(unreal.CollisionEnabled.NO_COLLISION)
             fc.set_editor_property("cast_shadow", False)
+            fc.set_editor_property("affect_distance_field_lighting", False)
+            fc.set_editor_property("cast_distance_field_indirect_shadow", False)
             fa.set_actor_label(f"{name.replace(' ', '')}_FireFlame{i}")
             fa.set_folder_path(folder)
             fa.tags = [unreal.Name("CampProp")]
@@ -338,6 +340,8 @@ def spawn_campfire(camp, x, y, rng):
                 sc_c.set_material(0, SMOKE_MAT)
             sc_c.set_collision_enabled(unreal.CollisionEnabled.NO_COLLISION)
             sc_c.set_editor_property("cast_shadow", False)
+            sc_c.set_editor_property("affect_distance_field_lighting", False)
+            sc_c.set_editor_property("cast_distance_field_indirect_shadow", False)
             sa.set_actor_label(f"{name.replace(' ', '')}_FireSmoke{i}")
             sa.set_folder_path(folder)
             sa.tags = [unreal.Name("CampProp")]
@@ -416,6 +420,8 @@ for idx, camp in enumerate(landmarks):
                     wc.set_material(0, SMOKE_MAT)
                     wc.set_collision_enabled(unreal.CollisionEnabled.NO_COLLISION)
                     wc.set_editor_property("cast_shadow", False)
+                    wc.set_editor_property("affect_distance_field_lighting", False)
+                    wc.set_editor_property("cast_distance_field_indirect_shadow", False)
                     wisp.set_actor_label(f"{name.replace(' ', '')}_IncenseSmoke")
                     wisp.set_folder_path(folder)
                     wisp.tags = [unreal.Name("CampProp")]

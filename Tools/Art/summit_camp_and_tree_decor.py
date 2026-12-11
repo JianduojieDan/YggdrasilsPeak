@@ -1,4 +1,4 @@
-# Runs INSIDE the editor (uepy.py). 2026-11-11 user: the summit camp is swallowed by the World Tree -> a new summit camp
+# Runs INSIDE the editor (Tools/RoutePlanning/uepy). 2026-11-11 user: the summit camp is swallowed by the World Tree -> a new summit camp
 # next to the tree, the end point of the climb (Landmark_8, Kind Summit, ends the expedition: end screen), and the tree
 # decorated: long lines of prayer flags strung from the trunk down to the snow all round it, golden motes drifting in
 # the crown, warm light at the roots.
@@ -13,11 +13,11 @@ for a in ea.get_all_level_actors():
         ea.destroy_actor(a)
 acts = ea.get_all_level_actors()
 tree = [a for a in acts if a.get_actor_label() == "WorldTree_Yggdrasil"][0]
-skip = [a for a in acts if a.get_actor_label().startswith(("Rocks_", "Icefall_", "Glacier_", "Summit_", "Landmark_", "WorldTree_Crown", "WorldTree_Glow"))]
+non_detail = [a for a in acts if not a.get_actor_label().startswith("DetailTile_")]
 def hit(x, y, with_tree):
-    ig = skip + ([] if with_tree else [tree])
-    h = unreal.SystemLibrary.line_trace_single_for_objects(world, unreal.Vector(x, y, 900000), unreal.Vector(x, y, 0),
-        [unreal.ObjectTypeQuery.OBJECT_TYPE_QUERY1], True, ig, unreal.DrawDebugTrace.NONE, True)
+    ig = [a for a in non_detail if not (with_tree and a == tree)]
+    h = unreal.SystemLibrary.line_trace_single(world, unreal.Vector(x, y, 900000), unreal.Vector(x, y, -300000),
+        unreal.TraceTypeQuery.ECC_VISIBILITY, True, ig, unreal.DrawDebugTrace.NONE, True)
     if not h: return None
     t = h.to_tuple()
     return t[4].z, t[7].z, (t[9].get_actor_label() if t[9] else "")
@@ -46,40 +46,55 @@ def seat(x, y):
     g = hit(x, y, False)
     return g[0] if g else cz
 
+def ground_actor_bbox(a, x, y, sink=2.0):
+    gz = seat(x, y)
+    o, e = a.get_actor_bounds(False)
+    cur_bot = o.z - e.z
+    p = a.get_actor_location()
+    a.set_actor_location(unreal.Vector(x, y, p.z + (gz - sink - cur_bot)), False, False)
+
 # the summit landmark (prayer-flag cairn; reaching it ends the climb) and the two oxygen bottles move here
 for a in acts:
     lab = a.get_actor_label()
     if lab == "Landmark_8":
-        a.set_actor_location(unreal.Vector(cx, cy, seat(cx, cy)), False, True)
+        ground_actor_bbox(a, cx, cy, sink=2.0)
     elif lab.startswith("Summit_O2Pickup_"):
         i = int(lab[-1]); x, y = cx + 350 + i * 120, cy - 250
-        a.set_actor_location(unreal.Vector(x, y, seat(x, y) + 15), False, True)
+        ground_actor_bbox(a, x, y, sink=1.0)
 
 TENT = unreal.load_asset("/Game/Fab/Modern_Camping_Tent/modern_camping_tent__GLTF_/StaticMeshes/modern_camping_tent__GLTF_")
 O2 = unreal.load_asset("/Game/Fab/Oxygen_Tank/oxygen_tank/StaticMeshes/oxygen_tank")
 STONE = unreal.load_asset("/Game/Fab/Stone_-_photogrammetry/stone_photogrammetry/StaticMeshes/stone_photogrammetry")
 AXE = unreal.load_asset("/Game/Fab/Climbing_Axe_for_Blender/climbing_axe_422_packed/StaticMeshes/climbing_axe_422_packed")
 ROPE = unreal.load_asset("/Game/Fab/Megascans/3D/Bundled_Rope_Coil_vhnmbdcs/Raw/vhnmbdcs_tier_0/StaticMeshes/vhnmbdcs_tier_0")
-def prop(label, mesh, x, y, yaw, s, dz=0.0, pitch=0.0):
-    a = ea.spawn_actor_from_object(mesh, unreal.Vector(x, y, seat(x, y) + dz), unreal.Rotator(roll=0, pitch=pitch, yaw=yaw))
+def prop(label, mesh, x, y, yaw, s, dz=0.0, pitch=0.0, five_pt=False):
+    a = ea.spawn_actor_from_object(mesh, unreal.Vector(x, y, seat(x, y)), unreal.Rotator(roll=0, pitch=pitch, yaw=yaw))
     a.set_actor_label("SummitCamp_" + label); a.set_folder_path("Camps/SummitCamp"); a.tags = ["CampProp"]
     a.set_actor_scale3d(unreal.Vector(s, s, s))
+    o, e = a.get_actor_bounds(False)
+    if five_pt:
+        zs = [seat(x + ddx, y + ddy) for ddx, ddy in ((0, 0), (e.x * 0.72, 0), (-e.x * 0.72, 0), (0, e.y * 0.72), (0, -e.y * 0.72))]
+        tg = min(zs)
+    else:
+        tg = seat(x, y)
+    p = a.get_actor_location()
+    a.set_actor_location(unreal.Vector(x, y, p.z + (tg + dz - (o.z - e.z))), False, False)
     return a
 for i, (dx, dy) in enumerate(((-900, 600), (-500, -900), (700, 900))):
     rx = cx + dx * math.cos(ca) - dy * math.sin(ca); ry = cy + dx * math.sin(ca) + dy * math.cos(ca)
-    t = prop(f"Tent{i}", TENT, rx, ry, face + rng.uniform(-25, 25), 2.0, -8)
+    t = prop(f"Tent{i}", TENT, rx, ry, face + rng.uniform(-25, 25), 2.0, dz=-3.0, five_pt=True)
     # the camps' muted fabric (Tools/Materials/make_camp_canvas.py), as place_camps.py does: the Fab tent's own
     # material is a bright green ripstop that read as a checkerboard at the summit (2026-11-20)
     fab = unreal.load_asset("/Game/Environment/Camps/MI_Camp" + ("Rust" if i == 1 else "Ochre"))
     for slot in range(t.static_mesh_component.get_num_materials()):
         t.static_mesh_component.set_material(slot, fab)
 for i in range(4):
-    prop(f"O2_{i}", O2, cx + 200 + i * 45, cy + 120 + rng.uniform(-30, 30), rng.uniform(0, 360), 1.3, 10, rng.choice((0, 80)))
-prop("IceAxe", AXE, cx - 150, cy + 220, rng.uniform(0, 360), 1.5, 30, 70)
-prop("Rope", ROPE, cx + 80, cy - 200, rng.uniform(0, 360), 1.8, 5)
+    prop(f"O2_{i}", O2, cx + 200 + i * 45, cy + 120 + rng.uniform(-30, 30), rng.uniform(0, 360), 1.3, dz=-2.0, pitch=rng.choice((0, 80)))
+prop("IceAxe", AXE, cx - 150, cy + 220, rng.uniform(0, 360), 1.5, dz=-2.0, pitch=70)
+prop("Rope", ROPE, cx + 80, cy - 200, rng.uniform(0, 360), 1.8, dz=-2.0)
 for i in range(14):   # a low windbreak of stones round the cairn
     a = i / 14 * 2 * math.pi
-    prop(f"Stone{i}", STONE, cx + math.cos(a) * 420, cy + math.sin(a) * 420, rng.uniform(0, 360), rng.uniform(0.05, 0.08), -10)
+    prop(f"Stone{i}", STONE, cx + math.cos(a) * 420, cy + math.sin(a) * 420, rng.uniform(0, 360), rng.uniform(0.05, 0.08), dz=-4.0)
 
 # ---- prayer flags strung from the trunk down to the snow all round the tree
 FLAG = unreal.load_asset("/Game/Environment/Landmarks/SM_PrayerFlag")
@@ -96,7 +111,7 @@ def ism(mesh, mat):
     c.set_collision_enabled(unreal.CollisionEnabled.NO_COLLISION); c.set_editor_property("visible_in_ray_tracing", False)
     return c
 flag_x = [[] for _ in cols]; cord_x = []
-# Natural Himalayan prayer-flag lines tied low to the tree roots down to the summit snow (no giant wires cutting the sky)
+# Natural Himalayan prayer-flag lines tied low to the tree roots down to the summit snow (clear of snow surface)
 STRINGS = 12
 for s in range(STRINGS):
     a = s / STRINGS * 2 * math.pi + rng.uniform(-0.14, 0.14)
@@ -108,18 +123,18 @@ for s in range(STRINGS):
     x1, y1 = PEAK[0] + math.cos(a) * r1, PEAK[1] + math.sin(a) * r1
     g1 = hit(x1, y1, False)
     if not g1: continue
-    z1 = g1[0] + 60
+    z1 = g1[0] + 105
     length = math.dist((x0, y0, z0), (x1, y1, z1))
     n = max(4, int(length / 95))
     pts = []
     for i in range(n + 1):
         t = i / n
-        # sag gracefully toward the snow so cords hug the mountain
+        # sag gracefully toward the snow so cords hug the mountain without burying hanging flags
         gx = x0 + (x1 - x0) * t; gy = y0 + (y1 - y0) * t
         gz = z0 + (z1 - z0) * t - math.sin(t * math.pi) * length * 0.10
         g_mid = hit(gx, gy, False)
         if g_mid:
-            gz = max(gz, g_mid[0] + 45)
+            gz = max(gz, g_mid[0] + 105)
         pts.append(unreal.Vector(gx, gy, gz))
     yaw = math.degrees(a) + 90.0
     for i in range(n):
