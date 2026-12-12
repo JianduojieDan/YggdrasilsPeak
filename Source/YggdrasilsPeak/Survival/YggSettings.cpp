@@ -208,7 +208,8 @@ namespace YggSettings
 
 	void ApplyGraphics(UWorld* World)
 	{
-		USnowTrailComponent::SetFootprintQuality(FMath::Clamp(GetInt(TEXT("Footprints"), 1), 0, 2));
+		// Default High (2 = 25.6m / 1.25cm per texel on same 2048x2048 RT): eliminates 2.5cm bilinear comb-tooth artifacts at zero VRAM/FPS cost.
+		USnowTrailComponent::SetFootprintQuality(FMath::Clamp(GetInt(TEXT("Footprints"), 2), 0, 2));
 		const int32 Tier = FMath::Clamp(GetInt(TEXT("Graphics"), -1), -1, 3);
 		const int32 Up = FMath::Clamp(GetInt(TEXT("Upscaling"), 0), 0, 4);
 		// 2026-11-13 rework: the quality tier and the render resolution come from the player's choices every time

@@ -88,9 +88,9 @@ for a in list(all_level_actors):
     if "CampFire" in str(a.get_folder_path()) and a.get_actor_location().y < 2000000.0:
         eas.destroy_actor(a)
 
-ROW_GAP = 860.0
-ROW_DEPTH = 900.0
-FIRST_ROW = 900.0
+ROW_GAP = 1080.0
+ROW_DEPTH = 1080.0
+FIRST_ROW = 1040.0
 
 KITS = {
     0: dict(tents=3, layout="rows", row=3, fire=True, o2=0, stones=2, altar=False, lead="Ochre", second="Rust"),
@@ -247,20 +247,21 @@ def place(camp, key, x, y, yaw, scale=1.0, big=False, align=0.30, sink=8.0, pitc
     ignore_non_terrain.append(a)
     return a
 
-def spawn_tent_glow(camp, x, y, label, z_off=75.0):
+def spawn_tent_glow(camp, x, y, label, z_off=85.0):
     base = camp.get_actor_location()
     p, _ = ground(x, y, base.z)
     if p is None:
         return None
     lt = eas.spawn_actor_from_class(unreal.PointLight, unreal.Vector(x, y, p.z + z_off))
     pc = lt.point_light_component
-    pc.set_editor_property("mobility", unreal.ComponentMobility.STATIC)
-    pc.set_light_color(unreal.LinearColor(1.0, 0.52, 0.18, 1.0))
-    pc.set_intensity(2.8)
-    pc.set_attenuation_radius(200.0)
+    pc.set_editor_property("mobility", unreal.ComponentMobility.STATIONARY)
+    pc.set_editor_property("intensity_units", unreal.LightUnits.CANDELAS)
+    pc.set_editor_property("light_color", unreal.Color(r=255, g=138, b=48, a=255))
+    pc.set_editor_property("intensity", 1.8)
+    pc.set_editor_property("attenuation_radius", 240.0)
+    pc.set_editor_property("source_radius", 16.0)
     pc.set_editor_property("cast_shadows", False)
     pc.set_editor_property("use_inverse_squared_falloff", True)
-    pc.set_editor_property("light_falloff_exponent", 4.5)
     name = camp.get_editor_property("landmark_name").split(" (")[0]
     lt.set_actor_label("%s_%s" % (name.replace(" ", ""), label))
     lt.set_folder_path("Route/CampProps/" + name)
@@ -346,12 +347,14 @@ def spawn_campfire(camp, x, y, rng):
             sa.set_folder_path(folder)
             sa.tags = [unreal.Name("CampProp")]
 
-    lt = eas.spawn_actor_from_class(unreal.PointLight, unreal.Vector(p.x, p.y, p.z + 34.0))
+    lt = eas.spawn_actor_from_class(unreal.PointLight, unreal.Vector(p.x, p.y, p.z + 42.0))
     pc = lt.point_light_component
-    pc.set_editor_property("mobility", unreal.ComponentMobility.STATIC)
-    pc.set_intensity(3.0)
-    pc.set_light_color(unreal.LinearColor(1.0, 0.45, 0.14, 1.0))
-    pc.set_attenuation_radius(360.0)
+    pc.set_editor_property("mobility", unreal.ComponentMobility.STATIONARY)
+    pc.set_editor_property("intensity_units", unreal.LightUnits.CANDELAS)
+    pc.set_editor_property("intensity", 3.2)
+    pc.set_editor_property("light_color", unreal.Color(r=255, g=110, b=32, a=255))
+    pc.set_editor_property("attenuation_radius", 380.0)
+    pc.set_editor_property("source_radius", 18.0)
     pc.set_editor_property("cast_shadows", False)
     if FLICKER_MAT:
         pc.set_editor_property("light_function_material", FLICKER_MAT)
@@ -440,25 +443,25 @@ for idx, camp in enumerate(landmarks):
         spawn_campfire(camp, fx, fy, rng)
         footprints.append((fx, fy, 175.0))
 
-    # 3. Large Expedition Mess & Kitchen & Toilet Tents (hero size contrast vs sleeping domes)
+    # 3. Large Expedition Mess & Kitchen & Toilet Tents (scaled for 172cm FP standing eye height)
     if kit.get("mess") and "tent_mess" in meshes:
-        sc_m = 1.18 if idx == 2 else (0.96 if idx == 5 else 0.84)
+        sc_m = 1.25 if idx == 2 else (1.15 if idx == 5 else 1.05)
         r_mess = mesh_radius_xy("tent_mess", sc_m)
         mx, my = find_non_overlapping_spot(*at(1420, -680 if kit["layout"] == "arc" else FIRST_ROW + 280), r_mess, footprints, route_keep=1000.0, pad=240.0)
         place(camp, "tent_mess", mx, my, door + 95, scale=sc_m, big=True, align=0.50, sink=14.0, label="MessTent",
               mat_override=MESS_WARM if (idx == 2 and MESS_WARM) else None)
-        spawn_tent_glow(camp, mx, my, "MessGlow", z_off=95.0)
+        spawn_tent_glow(camp, mx, my, "MessGlow", z_off=115.0)
         footprints.append((mx, my, r_mess))
 
     if kit.get("kitchen") and "tent_kitchen" in meshes:
-        sc_k = 1.02 if idx in (2, 5) else 0.88
+        sc_k = 1.22 if idx in (2, 5) else 1.15
         r_kit = mesh_radius_xy("tent_kitchen", sc_k)
         kx, ky = find_non_overlapping_spot(*at(-1480, -640 if kit["layout"] == "arc" else FIRST_ROW + 220), r_kit, footprints, route_keep=950.0, pad=220.0)
         place(camp, "tent_kitchen", kx, ky, door - 75, scale=sc_k, big=True, align=0.50, sink=16.0, label="KitchenTent")
         footprints.append((kx, ky, r_kit))
 
     if kit.get("toilet") and "tent_toilet" in meshes:
-        sc_tl = 1.05
+        sc_tl = 1.15
         r_tl = mesh_radius_xy("tent_toilet", sc_tl)
         tlx, tly = find_non_overlapping_spot(*at(-1850, 950), r_tl, footprints, route_keep=900.0, pad=200.0)
         place(camp, "tent_toilet", tlx, tly, door + 30, scale=sc_tl, big=True, align=0.45, sink=12.0, label="ToiletTent")
@@ -494,16 +497,19 @@ for idx, camp in enumerate(landmarks):
         fam = i % 3
         big_variant = (i // 3) % 2 == 1
         if fam == 0 and "tent_dome" in meshes:
-            key = "tent_dome"; sc = 1.28 if big_variant else 1.04; pre = None
+            # Native dz=93.7cm -> 2.05/2.25 gives 192-211cm tall (above 172cm FP eye height!)
+            key = "tent_dome"; sc = 2.25 if big_variant else 2.05; pre = None
             dm = DOME_MATS[(i // 3 + idx) % len(DOME_MATS)]
             fab = None
         elif fam == 1 and "tent_modern" in meshes:
-            key = "tent_modern"; sc = 1.68 if big_variant else 1.18; pre = None; dm = None
+            # Native dz=118.9cm -> 1.65/1.82 gives 196-216cm tall
+            key = "tent_modern"; sc = 1.82 if big_variant else 1.65; pre = None; dm = None
             fab = None if (i % 2 == 0) else (second if i % 4 == 3 else lead)
         elif "tent_green" in meshes:
-            key = "tent_green"; sc = 1.14 if big_variant else 0.86; pre = UPRIGHT_FLIP; dm = None; fab = None
+            # Native dz=107.5cm -> 2.05/2.22 gives 220-239cm tall A-frame ridge tent
+            key = "tent_green"; sc = 2.22 if big_variant else 2.05; pre = UPRIGHT_FLIP; dm = None; fab = None
         else:
-            key = "tent_dome"; sc = 1.28; pre = None; dm = DOME_MATS[1]; fab = None
+            key = "tent_dome"; sc = 2.10; pre = None; dm = DOME_MATS[1]; fab = None
 
         r_t = mesh_radius_xy(key, sc)
         x, y = find_non_overlapping_spot(*at(a_off, u_off), r_t, footprints, route_keep=720.0, pad=190.0)
@@ -525,10 +531,10 @@ for idx, camp in enumerate(landmarks):
             for side in (-1, 1):
                 px = x + math.cos(math.radians(turn + side * 62)) * (r_t + 40.0)
                 py = y + math.sin(math.radians(turn + side * 62)) * (r_t + 40.0)
-                place(camp, "picket", px, py, turn + side * 90, scale=1.2, align=0.0, pitch=18.0, sink=18.0, label="Picket%d_%d" % (i, 0 if side < 0 else 1))
+                place(camp, "picket", px, py, turn + side * 90, scale=0.85, align=0.0, pitch=18.0, sink=22.0, label="Picket%d_%d" % (i, 0 if side < 0 else 1))
 
-    # 5. Snow-Dusted Photogrammetry Stone Windbreak Walls + Megascans Snow Embankments (curved outer upwind perimeter)
-    WALL_KEYS = [k for k in ("wall_jp1", "wall_jp2", "wall_mossy1", "wall_mossy2") if k in meshes]
+    # 5. Solid 360-deg Snow-Dusted Photogrammetry Stone Windbreak Walls (wall_jp1/2 excluded: 1-sided hollow facades)
+    WALL_KEYS = [k for k in ("wall_mossy1", "wall_mossy2") if k in meshes]
     SNOW_KEYS = [k for k in ("snow_embank", "rocky_snow") if k in meshes]
     nw = kit.get("walls", 0)
     wall_spots = []
@@ -609,32 +615,32 @@ for idx, camp in enumerate(landmarks):
         sgx, sgy = find_non_overlapping_spot(*at(-380, -440), 85.0, footprints, route_keep=520.0, pad=110.0)
         place(camp, "signpost", sgx, sgy, door + 25, scale=1.05, big=True, align=0.0, sink=18.0, label="Signpost")
 
-    # 8. O2 Bottle Depot + O2 Mask beside lead tent
+    # 8. O2 Bottle Depot + O2 Mask beside lead tent (real Poisk 4L O2 bottle = ~55cm tall)
     tx0, ty0, t0_yaw, r0 = placed_tents[0]
     fwd0 = (math.cos(math.radians(t0_yaw)), math.sin(math.radians(t0_yaw)))
     rgt0 = (-fwd0[1], fwd0[0])
-    ox_base = tx0 + fwd0[0] * (r0 + 80.0) - rgt0[0] * 130.0
-    oy_base = ty0 + fwd0[1] * (r0 + 80.0) - rgt0[1] * 130.0
+    ox_base = tx0 + fwd0[0] * (r0 + 85.0) - rgt0[0] * 140.0
+    oy_base = ty0 + fwd0[1] * (r0 + 85.0) - rgt0[1] * 140.0
     for i in range(kit["o2"]):
-        ox = ox_base + rgt0[0] * ((i % 4) * 28.0) + fwd0[0] * ((i // 4) * 28.0) + rng.uniform(-4, 4)
-        oy = oy_base + rgt0[1] * ((i % 4) * 28.0) + fwd0[1] * ((i // 4) * 28.0) + rng.uniform(-4, 4)
+        ox = ox_base + rgt0[0] * ((i % 4) * 26.0) + fwd0[0] * ((i // 4) * 26.0) + rng.uniform(-3, 3)
+        oy = oy_base + rgt0[1] * ((i % 4) * 26.0) + fwd0[1] * ((i // 4) * 26.0) + rng.uniform(-3, 3)
         if i == kit["o2"] - 1 and kit["o2"] >= 4:
-            place(camp, "o2", ox + fwd0[0] * 35, oy + fwd0[1] * 35, rng.uniform(0, 360), scale=1.35, align=0.5, pitch=90.0, sink=3.0, label="O2_%d" % i)
+            place(camp, "o2", ox + fwd0[0] * 48 + rgt0[0] * 18, oy + fwd0[1] * 48 + rgt0[1] * 18, rng.uniform(0, 360), scale=0.92, align=0.5, pitch=90.0, sink=2.0, label="O2_%d" % i)
         else:
-            place(camp, "o2", ox, oy, rng.uniform(0, 360), scale=1.35, align=0.15, pitch=0.0, sink=4.0, label="O2_%d" % i)
+            place(camp, "o2", ox, oy, rng.uniform(0, 360), scale=0.92, align=0.15, pitch=0.0, sink=3.0, label="O2_%d" % i)
     if kit["o2"] > 0:
-        place(camp, "o2_mask", ox_base + rgt0[0] * 115, oy_base + rgt0[1] * 115, rng.uniform(0, 360), scale=1.35, align=0.5, sink=2.0, label="O2Mask")
+        place(camp, "o2_mask", ox_base + rgt0[0] * 115, oy_base + rgt0[1] * 115, rng.uniform(0, 360), scale=0.55, align=0.5, sink=1.5, label="O2Mask")
 
-    # 9. Cooking / Snow-Melting Vignette (using realistic AI stove_set + cook_set + thermos + ration + medkit)
+    # 9. Cooking / Snow-Melting Vignette (real human-scale props relative to 180cm climber)
     if kit.get("cook"):
-        cx = tx0 + fwd0[0] * (r0 + 75.0) + rgt0[0] * 120.0
-        cy = ty0 + fwd0[1] * (r0 + 75.0) + rgt0[1] * 120.0
-        place(camp, "stove_set" if "stove_set" in meshes else "stove", cx, cy, rng.uniform(0, 360), scale=1.15, align=0.35, sink=3.0, label="StoveSet")
+        cx = tx0 + fwd0[0] * (r0 + 80.0) + rgt0[0] * 130.0
+        cy = ty0 + fwd0[1] * (r0 + 80.0) + rgt0[1] * 130.0
+        place(camp, "stove_set" if "stove_set" in meshes else "stove", cx, cy, rng.uniform(0, 360), scale=0.72, align=0.35, sink=2.5, label="StoveSet")
         if "cook_set" in meshes:
-            place(camp, "cook_set", cx + rgt0[0] * 65, cy + rgt0[1] * 65, rng.uniform(0, 360), scale=0.95, align=0.35, sink=3.0, label="CookSet")
-        place(camp, "thermos", cx - fwd0[0] * 36 + rgt0[0] * 18, cy - fwd0[1] * 36 + rgt0[1] * 18, rng.uniform(0, 360), scale=1.40, align=0.25, sink=2.0, label="Thermos")
-        place(camp, "ration", cx + fwd0[0] * 36 - rgt0[0] * 22, cy + fwd0[1] * 36 - rgt0[1] * 22, rng.uniform(0, 360), scale=1.40, align=0.6, sink=1.5, label="Ration0")
-        place(camp, "ifak", cx + fwd0[0] * 55 + rgt0[0] * 48, cy + fwd0[1] * 55 + rgt0[1] * 48, rng.uniform(0, 360), scale=1.20, align=0.5, sink=2.0, label="MedKit")
+            place(camp, "cook_set", cx + rgt0[0] * 60, cy + rgt0[1] * 60, rng.uniform(0, 360), scale=0.55, align=0.35, sink=2.5, label="CookSet")
+        place(camp, "thermos", cx - fwd0[0] * 36 + rgt0[0] * 18, cy - fwd0[1] * 36 + rgt0[1] * 18, rng.uniform(0, 360), scale=0.95, align=0.25, sink=1.5, label="Thermos")
+        place(camp, "ration", cx + fwd0[0] * 36 - rgt0[0] * 22, cy + fwd0[1] * 36 - rgt0[1] * 22, rng.uniform(0, 360), scale=1.00, align=0.6, sink=1.0, label="Ration0")
+        place(camp, "ifak", cx + fwd0[0] * 55 + rgt0[0] * 48, cy + fwd0[1] * 55 + rgt0[1] * 48, rng.uniform(0, 360), scale=0.42, align=0.5, sink=1.5, label="MedKit")
 
     tx1, ty1, t1_yaw, r1 = placed_tents[-1]
     fwd1 = (math.cos(math.radians(t1_yaw)), math.sin(math.radians(t1_yaw)))

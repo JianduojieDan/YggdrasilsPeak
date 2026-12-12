@@ -30,8 +30,16 @@ static TAutoConsoleVariable<int32> CVarClimbCamera(TEXT("ygg.Climb.Camera"), 1,
 
 namespace
 {
-	UAnimSequence* LoadClip(const TCHAR* Name)
+	UAnimSequence* LoadClip(const TCHAR* Name, bool bMannequin)
 	{
+		if (bMannequin)
+		{
+			const FString AIPath = FString::Printf(TEXT("/Game/Characters/Climber_AI/Anims/Climb_%s_mixamo_com_ClimberAI.Climb_%s_mixamo_com_ClimberAI"), Name, Name);
+			if (UAnimSequence* Seq = LoadObject<UAnimSequence>(nullptr, *AIPath))
+			{
+				return Seq;
+			}
+		}
 		const FString Path = FString::Printf(TEXT("/Game/Characters/Climber_Rigged/Anims/Climb_%s_mixamo_com_Climber.Climb_%s_mixamo_com_Climber"), Name, Name);
 		return LoadObject<UAnimSequence>(nullptr, *Path);
 	}
@@ -57,13 +65,16 @@ UClimbingComponent::UClimbingComponent()
 void UClimbingComponent::BeginPlay()
 {
 	Super::BeginPlay();
-	ClimbUpAnim = ClimbUpAnim ? ClimbUpAnim.Get() : LoadClip(TEXT("Up_Wall"));
-	ClimbDownAnim = ClimbDownAnim ? ClimbDownAnim.Get() : LoadClip(TEXT("Down_Wall"));
-	SlopeAnim = SlopeAnim ? SlopeAnim.Get() : LoadClip(TEXT("Slope"));
-	HangAnim = HangAnim ? HangAnim.Get() : LoadClip(TEXT("HangIdle"));
-	ShimmyLeftAnim = ShimmyLeftAnim ? ShimmyLeftAnim.Get() : LoadClip(TEXT("ShimmyLeft"));
-	ShimmyRightAnim = ShimmyRightAnim ? ShimmyRightAnim.Get() : LoadClip(TEXT("ShimmyRight"));
-	TopOutAnim = TopOutAnim ? TopOutAnim.Get() : LoadClip(TEXT("TopOut"));
+	const ACharacter* OwnerChar = Cast<ACharacter>(GetOwner());
+	const USkeletalMeshComponent* OwnerMesh = OwnerChar ? OwnerChar->GetMesh() : nullptr;
+	const bool bMannequin = OwnerMesh && OwnerMesh->GetBoneIndex(TEXT("foot_l")) != INDEX_NONE;
+	ClimbUpAnim = ClimbUpAnim ? ClimbUpAnim.Get() : LoadClip(TEXT("Up_Wall"), bMannequin);
+	ClimbDownAnim = ClimbDownAnim ? ClimbDownAnim.Get() : LoadClip(TEXT("Down_Wall"), bMannequin);
+	SlopeAnim = SlopeAnim ? SlopeAnim.Get() : LoadClip(TEXT("Slope"), bMannequin);
+	HangAnim = HangAnim ? HangAnim.Get() : LoadClip(TEXT("HangIdle"), bMannequin);
+	ShimmyLeftAnim = ShimmyLeftAnim ? ShimmyLeftAnim.Get() : LoadClip(TEXT("ShimmyLeft"), bMannequin);
+	ShimmyRightAnim = ShimmyRightAnim ? ShimmyRightAnim.Get() : LoadClip(TEXT("ShimmyRight"), bMannequin);
+	TopOutAnim = TopOutAnim ? TopOutAnim.Get() : LoadClip(TEXT("TopOut"), bMannequin);
 
 	if (ACharacter* Character = Cast<ACharacter>(GetOwner()))
 	{

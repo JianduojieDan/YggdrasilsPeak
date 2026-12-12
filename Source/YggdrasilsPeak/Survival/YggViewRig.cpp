@@ -56,8 +56,8 @@ namespace
 		TEXT("Time dilation in the middle of the prologue slip (spec 6.8); 1 = no slow motion."));
 	TAutoConsoleVariable<int32> CVarViewSteady(TEXT("ygg.View.SteadyExposure"), 1,
 		TEXT("1 = from 20 to 40 degrees below level the auto exposure all but stops adapting (snow filling the view no longer dims the screen). 0 = engine default."));
-	TAutoConsoleVariable<int32> CVarViewDeadZone(TEXT("ygg.View.TurnDeadZone"), 1,
-		TEXT("1 = standing still, the body only turns after the view when it is more than 45 degrees off (the legs no longer spin while looking around)."));
+	TAutoConsoleVariable<int32> CVarViewDeadZone(TEXT("ygg.View.TurnDeadZone"), 0,
+		TEXT("0 (default, 2026-12-13): body turns 1:1 with camera yaw so fast turns never look back into backpack/collar. 1 = 45-deg standing dead zone."));
 	TAutoConsoleVariable<int32> CVarViewGentle(TEXT("ygg.View.Gentle"), -1,
 		TEXT("Story camera: -1 = the setting (Story camera Guided / Gentle), 0 = guided, 1 = gentle (no nudges or reflexes; the slip is a plain eyelid close)."));
 	TAutoConsoleVariable<int32> CVarViewHeartZoom(TEXT("ygg.View.HeartZoom"), -1,
@@ -1983,23 +1983,11 @@ void UYggViewRigComponent::ComposeEye(float Dt)
 				// the puffy jacket) and apply at all head-turn/look angles so turning the head never shows a clipping shoulder.
 				const FVector EyeAt(NewX, EyeY, EyeZ + LiftZ);
 				const float Reach = FMath::Max(EyeClipReachCm, 0.f) / DepthScale;
-				const float ArmReach = (FMath::Max(EyeClipReachCm, 0.f) + 10.f) / DepthScale;
-				for (const FOwnBodyBox& Ob : Boxes)
-				{
-					// FeetBody's own torso only: the first-person torso's arms are posed in front of the camera on purpose
-					const bool bClip = Ob.bArm
-						? (DepthTarget >= 0.999f && (Ob.Box.ExpandBy(ArmReach).IsInside(EyeAt) || HeadTurnDeg > 20.f))
-						: (W >= 0.5f && DepthTarget >= 0.999f && Ob.Box.ExpandBy(Reach).IsInside(EyeAt));
-					if (bClip)
-					{
-						bool bFound = false;
-						for (TPair<FName, float>& Hold : ClipHold)
-						{
-							if (Hold.Key == Ob.Bone) { Hold.Value = EyeClipHoldSec; bFound = true; }
-						}
-						if (!bFound) { ClipHold.Emplace(Ob.Bone, EyeClipHoldSec); }
-					}
-				}
+				// Note (2026-12-13): Never shrink individual shoulder/arm/spine bones to 0.001 via SetClipShrunk on
+				// continuous jacket meshes (SKM_Climber_AI) — shrinking clavicle/upperarm when HeadTurnDeg > 20 deg
+				// rips the down jacket and backpack straps into giant spikes in front of the camera.
+				// Eye clearance is handled cleanly by ClearPush/ClearLift via PA_Mannequin MeasureOwnFront above.
+				(void)Reach;
 				if (ClearMode >= 2 && GetWorld())
 				{
 					const FTransform Frame(FRotator(0.f, Yaw, 0.f), CapLoc);

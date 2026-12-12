@@ -198,6 +198,25 @@ void UFirstPersonBodyComponent::BeginPlay()
 		}
 	}
 	ViewCamera = Camera;   // the story hands need it too, not only the axe
+	auto TopNeckOrHead = [this](const USkinnedMeshComponent* Mesh) -> FName
+	{
+		if (!Mesh || !Mesh->GetSkinnedAsset()) { return HiddenBone; }
+		const FReferenceSkeleton& Ref = Mesh->GetSkinnedAsset()->GetRefSkeleton();
+		int32 Idx = Ref.FindBoneIndex(HiddenBone);
+		while (Idx != INDEX_NONE)
+		{
+			const int32 Parent = Ref.GetParentIndex(Idx);
+			if (Parent != INDEX_NONE && Ref.GetBoneName(Parent).ToString().Contains(TEXT("neck")))
+			{
+				Idx = Parent;
+			}
+			else
+			{
+				break;
+			}
+		}
+		return Idx != INDEX_NONE ? Ref.GetBoneName(Idx) : HiddenBone;
+	};
 	if (HeldToolMesh && Camera && AnimatedBody->GetBoneIndex(HandBone) != INDEX_NONE && EnsureViewBody(true))
 	{
 		// Not rendered for the owner, but its pose still drives the view body.
@@ -258,15 +277,15 @@ void UFirstPersonBodyComponent::BeginPlay()
 	}
 	else if (TemplateArms)
 	{
-		// No tool: the template's own first-person arms and animation are shown untouched, minus the head (a full
-		// character mesh on FirstPersonMesh would otherwise put its hair in front of the camera).
-		TemplateArms->HideBoneByName(HiddenBone, PBO_None);
+		// No tool: the template's own first-person arms and animation are shown untouched, minus the head & neck
+		// (a full character mesh on FirstPersonMesh would otherwise put its hair/collar in front of the camera).
+		TemplateArms->HideBoneByName(TopNeckOrHead(TemplateArms), PBO_None);
 	}
 	else
 	{
-		// The owner sees their body, minus the head.
+		// The owner sees their body, minus the head & neck.
 		Body->SetOwnerNoSee(false);
-		Body->HideBoneByName(HiddenBone, PBO_None);
+		Body->HideBoneByName(TopNeckOrHead(Body), PBO_None);
 	}
 
 	// Own legs in world space: the first-person body (template arms mesh or view body) is drawn with a narrower FOV and
@@ -317,14 +336,8 @@ void UFirstPersonBodyComponent::BeginPlay()
 			}
 		}
 		bFeetTorsoShown = false;
-		// the neck (the head's parent, when it is one; FNames ignore case, so "head" finds Mixamo's "Head") and the head
-		const int32 HeadIndex = Ref.FindBoneIndex(HiddenBone);
-		if (HeadIndex != INDEX_NONE)
-		{
-			const int32 NeckIndex = Ref.GetParentIndex(HeadIndex);
-			const bool bNeck = NeckIndex != INDEX_NONE && Ref.GetBoneName(NeckIndex).ToString().Contains(TEXT("neck"));
-			SetBoneShrunk(FeetBody, bNeck ? Ref.GetBoneName(NeckIndex) : HiddenBone, true);
-		}
+		// Walk up through all neck bones (e.g. head -> neck_02 -> neck_01 on UE5 Mannequin) so hair/neck never clips the FP camera
+		SetBoneShrunk(FeetBody, TopNeckOrHead(Body), true);
 		// the first frame, before the first pose copy, already without head and torso
 		FeetBody->MarkRefreshTransformDirty();
 		// legs are FeetBody's: the template mesh (animated, so still HideBoneByName: only seen with ygg.View.OneBody 0) and
@@ -449,7 +462,22 @@ bool UFirstPersonBodyComponent::EnsureViewBody(bool bWithTool)
 	ViewBody->RegisterComponent();
 	// (bug #72) shrunk at their own joints after every pose copy instead of HideBoneByName (which stretched the collar)
 	ViewShrunk.Reset();
-	SetBoneShrunk(ViewBody, HiddenBone, true);
+	{
+		FName HideRoot = HiddenBone;
+		if (ViewBody->GetSkinnedAsset())
+		{
+			const FReferenceSkeleton& VRef = ViewBody->GetSkinnedAsset()->GetRefSkeleton();
+			int32 VIdx = VRef.FindBoneIndex(HiddenBone);
+			while (VIdx != INDEX_NONE)
+			{
+				const int32 P = VRef.GetParentIndex(VIdx);
+				if (P != INDEX_NONE && VRef.GetBoneName(P).ToString().Contains(TEXT("neck"))) { VIdx = P; }
+				else { break; }
+			}
+			if (VIdx != INDEX_NONE) { HideRoot = VRef.GetBoneName(VIdx); }
+		}
+		SetBoneShrunk(ViewBody, HideRoot, true);
+	}
 	if (!bWithTool && AnimatedBody->GetBoneIndex(LeftLegBones[0]) != INDEX_NONE)
 	{
 		// legs are FeetBody's (BeginPlay hides them on the first-person meshes it finds; this copy came later)
@@ -1423,12 +1451,16 @@ bool UFirstPersonBodyComponent::MeasureOwnFront(const FVector& Origin, const FVe
 			return false;
 		};
 		int32 Hidden = Ref.FindBoneIndex(HiddenBone);
-		if (Hidden != INDEX_NONE)
+		while (Hidden != INDEX_NONE)
 		{
 			const int32 Neck = Ref.GetParentIndex(Hidden);
 			if (Neck != INDEX_NONE && Ref.GetBoneName(Neck).ToString().Contains(TEXT("neck")))
 			{
 				Hidden = Neck;
+			}
+			else
+			{
+				break;
 			}
 		}
 		const int32 LeftThigh = Ref.FindBoneIndex(LeftLegBones[0]);
@@ -1600,7 +1632,14 @@ void UFirstPersonBodyComponent::UpdateBodyVisibility(USkeletalMeshComponent* Bod
 		{
 			FeetBody->SetVisibility(bShow);
 		}
-		SetFeetTorso(bOneBody && !HeldTool && !bHands);
+		// Only show FeetBody upper torso when looking down (pitch <= -15 deg); when looking level or up, hide upper torso
+		// so thick down-jacket collar / backpack / neck seam can NEVER clip into the horizon or sky view.
+		const ACharacter* OwnerChar = Cast<ACharacter>(GetOwner());
+		const float ViewPitch = (OwnerChar && OwnerChar->GetController())
+			? FRotator::NormalizeAxis(OwnerChar->GetController()->GetControlRotation().Pitch)
+			: 0.f;
+		const bool bLookingDown = ViewPitch <= -15.f;
+		SetFeetTorso(bOneBody && bLookingDown && !HeldTool && !bHands);
 		SyncTorsoChildren();   // (bug #72) the khata never shrinks with a hidden torso
 	}
 	if (bOwnerSeesBody)

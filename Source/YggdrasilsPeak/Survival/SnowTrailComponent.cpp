@@ -492,7 +492,7 @@ void USnowTrailComponent::FillTrailMap(float DeltaTime)
 	UKismetRenderingLibrary::EndDrawCanvasToRenderTarget(this, Context);
 }
 
-int32 USnowTrailComponent::FootprintQuality = 1;
+int32 USnowTrailComponent::FootprintQuality = 2;
 
 void USnowTrailComponent::UpdateTrailMap(float DeltaTime)
 {

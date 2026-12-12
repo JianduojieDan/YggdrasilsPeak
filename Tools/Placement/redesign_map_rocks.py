@@ -20,11 +20,11 @@ SMALL_PATHS = [
     "/Game/Fab/Megascans/3D/Rocky_Snow_Pile_vcytca0fa/Raw/vcytca0fa_tier_0/StaticMeshes/vcytca0fa_tier_0",
     "/Game/Fab/Megascans/3D/Huge_Nordic_Coastal_Cliff_venrdcgga/Medium/venrdcgga_tier_2/StaticMeshes/venrdcgga_tier_2",
 ]
+# Only 100% 360-deg closed solid rock meshes (ve3hahfcb_tier_0 and vefkehbva_tier_0 removed: open-back hollow cliff scans)
 GIANT_PATHS = [
-    "/Game/Fab/Megascans/3D/Huge_Nordic_Coastal_Cliff_ve3hahfcb/Raw/ve3hahfcb_tier_0/StaticMeshes/ve3hahfcb_tier_0",
-    "/Game/Fab/Megascans/3D/Huge_Nordic_Coastal_Cliff_vefkehbva/Raw/vefkehbva_tier_0/StaticMeshes/vefkehbva_tier_0",
     "/Game/Fab/Megascans/3D/Huge_Nordic_Coastal_Cliff_venrdcgga/Medium/venrdcgga_tier_2/StaticMeshes/venrdcgga_tier_2",
     "/Game/Fab/Alaskan_Cliff_Rock_18_Free/alaskan_cliff_rock_18_free/StaticMeshes/alaskan_cliff_rock_18_free",
+    "/Game/Fab/Alaskan_Cliff_Rock_1_Free/alaskan_cliff_rock_1_free/StaticMeshes/alaskan_cliff_rock_1_free",
 ]
 
 small_meshes = []
